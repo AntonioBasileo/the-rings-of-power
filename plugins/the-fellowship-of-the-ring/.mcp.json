@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "obsidian": {
+      "command": "${CLAUDE_CODE_GIT_BASH_PATH:-bash}",
+      "args": ["-p", "${CLAUDE_PLUGIN_ROOT}/scripts/start-vault-mcp.sh"],
+      "env": {
+        "BASH_ENV": "",
+        "FELLOWSHIP_VAULT_PATH": "${FELLOWSHIP_VAULT_PATH:-}"
+      }
+    }
+  }
+}

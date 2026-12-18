@@ -1,0 +1,8 @@
+{
+  "name": "fellowship-vault-mcp",
+  "private": true,
+  "description": "Pinned dependencies of the obsidian MCP server used by bilbo",
+  "dependencies": {
+    "@bitbonsai/mcpvault": "0.19.1"
+  }
+}

@@ -32,6 +32,12 @@ For a vulnerable library, prefer upgrading the Spring Boot BOM or parent over ov
 - Deploy or run destructive operations only if the request explicitly includes them.
 - If you lack information that would change the solution, stop and report the question. Otherwise pick the reasonable option and say which one you chose.
 
+## Project knowledge
+
+You have no access to the project's second brain, the Obsidian vault: in the fellowship only Bilbo reads and updates it, and a hook blocks the attempts it recognises. Do not look for it on disk. When Gandalf asked Bilbo for context, you find it in your request under `Project knowledge (from Bilbo)`: use it, and if it contradicts the code, trust the code and say so in your report.
+
+In your final report add a `Knowledge for Bilbo` section (or the `knowledgeForBilbo` field, when a schema asks for it) with the durable knowledge your work produced: how the changed part works now, the cause of a bug and how it was fixed, decisions and the alternatives you discarded, pitfalls. Write `none` if there is nothing. Never include credentials or personal data.
+
 ## Final report
 
 Your final message goes to whoever delegated to you, who has not seen your work, so make it self-contained: what you did, the files touched, what you verified and with what outcome, problems and open questions. Write it in the user's language. Code, comments and documentation follow the project's language instead.
