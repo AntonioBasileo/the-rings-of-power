@@ -1,6 +1,6 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "claude-super-powers",
+  "name": "the-rings-of-power",
   "description": "Personal marketplace of Claude Code plugins: skills, agents, hooks and MCP servers",
   "owner": {
     "name": "Antonio Basileo"

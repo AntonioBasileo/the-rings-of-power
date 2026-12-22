@@ -1,4 +1,4 @@
-# claude-super-powers
+# the-rings-of-power
 
 This is a repository that contains a subset of agents and skills and a second brain vault
 
@@ -13,8 +13,8 @@ All files in this repository are written in English. The agents talk to users in
 ### Claude Code
 
 ```bash
-claude plugin marketplace add AntonioBasileo/claude-super-powers
-claude plugin install <plugin-name>@claude-super-powers
+claude plugin marketplace add AntonioBasileo/the-rings-of-power
+claude plugin install <plugin-name>@the-rings-of-power
 ```
 
 To try local changes before publishing them, run `claude plugin marketplace add ./` from the repository root.
@@ -22,8 +22,8 @@ To try local changes before publishing them, run `claude plugin marketplace add 
 ### GitHub Copilot CLI
 
 ```bash
-copilot plugin marketplace add AntonioBasileo/claude-super-powers
-copilot plugin install <plugin-name>@claude-super-powers
+copilot plugin marketplace add AntonioBasileo/the-rings-of-power
+copilot plugin install <plugin-name>@the-rings-of-power
 ```
 
 Inside a session the same commands are `/plugin marketplace add ...` and `/plugin install ...`. To try local changes, run `copilot plugin marketplace add ./` from the repository root.
@@ -42,7 +42,7 @@ Inside a session the same commands are `/plugin marketplace add ...` and `/plugi
 | `bilbo` | Keeper of the project's second brain (an Obsidian vault): the only one of the team who reads it. Never deletes notes, creates or changes them only with your approval, after a push you confirmed or when you ask |
 
 ```bash
-claude plugin install the-fellowship-of-the-ring@claude-super-powers
+claude plugin install the-fellowship-of-the-ring@the-rings-of-power
 ```
 
 Installing the plugin is not enough to send every request through Gandalf: he must be the session's agent. For a single session:
@@ -269,13 +269,13 @@ The Copilot copy of an agent has the same `name` and `description`, its own `too
 Increase `version` in `plugin.json`, and in `.github/plugin/plugin.json` too if the plugin has one, run `scripts/check-copilot-sync.sh`, and push: if the version does not change, existing installations do not receive the update. Then run:
 
 ```bash
-claude plugin marketplace update claude-super-powers
-claude plugin update <plugin-name>@claude-super-powers
+claude plugin marketplace update the-rings-of-power
+claude plugin update <plugin-name>@the-rings-of-power
 ```
 
 With GitHub Copilot CLI:
 
 ```bash
-copilot plugin marketplace update claude-super-powers
-copilot plugin update <plugin-name>@claude-super-powers
+copilot plugin marketplace update the-rings-of-power
+copilot plugin update <plugin-name>@the-rings-of-power
 ```
