@@ -59,6 +59,15 @@ To make it permanent, add this key to `~/.claude/settings.json` (every project) 
 }
 ```
 
+#### Mentioning `@gandalf`
+
+In Claude Code, at the start of a session a hook (`scripts/link-gandalf.sh`) creates the link `~/.claude/agents/gandalf.md` to the plugin's `agents/gandalf.md`, so that you can mention him as `@gandalf`. Claude Code may list him only from the session after the one that created the link.
+
+- The hook updates the link when it leads to a folder of this plugin, for example after an update. It never touches a file of yours with that name, or a link that leads elsewhere.
+- **Uninstalling or disabling the plugin does not remove the link. Remove it by hand:** `rm ~/.claude/agents/gandalf.md` (check first that it is a link to this plugin: `ls -l ~/.claude/agents/gandalf.md`).
+- The link is not created on GitHub Copilot CLI or on native Windows, and it is always in `~/.claude`, also when `CLAUDE_CONFIG_DIR` points elsewhere.
+- Mentioned this way, Gandalf runs as a subagent of the session: your main session still receives the request and passes it on. To have him receive every request, make him the session's agent, as above.
+
 #### The second brain
 
 Bilbo works on an [Obsidian](https://obsidian.md) vault through the `obsidian` MCP server bundled with the plugin ([MCPVault](https://github.com/bitbonsai/mcpvault)). It needs Node.js 22.12 or later.
