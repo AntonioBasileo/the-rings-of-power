@@ -1,7 +1,17 @@
 {
-  "description": "Requires the user's confirmation before gimli commits or pushes and blocks the other agents of the fellowship from doing so. Among the plugin's agents, lets only bilbo use the second brain vault, never lets him delete or move notes and asks the user to confirm each of his writes",
+  "description": "Requires the user's confirmation before gimli commits or pushes and blocks the other agents of the fellowship from doing so. Among the plugin's agents, lets only bilbo use the second brain vault, never lets him delete or move notes and asks the user to confirm each of his writes. Denies every tool call of a session that has a project or personal agent file which may take the name of one of the plugin's agents",
   "hooks": {
     "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PATH=\"/usr/bin:/bin${PATH:+:$PATH}\" exec /usr/bin/env bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-lookalikes.sh\"",
+            "timeout": 10
+          }
+        ]
+      },
       {
         "matcher": "Bash|PowerShell|Monitor",
         "hooks": [
@@ -13,7 +23,7 @@
         ]
       },
       {
-        "matcher": "Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|LS|Bash|PowerShell|Monitor|LSP|SendUserFile|SendFile|Artifact|EnterWorktree|ReadMcpResourceTool|mcp__.*",
+        "matcher": "Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|LS|Bash|PowerShell|Monitor|LSP|SendUserFile|SendFile|Artifact|EnterWorktree|ReadMcpResourceTool|mcp__.*|.*-.*",
         "hooks": [
           {
             "type": "command",

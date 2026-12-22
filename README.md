@@ -2,11 +2,15 @@
 
 This is a repository that contains a subset of agents and skills and a second brain vault
 
-It is also a personal marketplace of plugins for [Claude Code](https://code.claude.com/docs/en/plugin-marketplaces).
+It is also a personal marketplace of plugins for [Claude Code](https://code.claude.com/docs/en/plugin-marketplaces) and for [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-finding-installing). Both read the same catalog, `.claude-plugin/marketplace.json`. Where a plugin needs something different on Copilot, its Copilot files sit next to the Claude Code ones and only Copilot reads them: see [Structure](#structure).
+
+Copilot in VS Code and other Copilot clients are not covered.
 
 All files in this repository are written in English. The agents talk to users in the user's own language.
 
 ## Installation
+
+### Claude Code
 
 ```bash
 claude plugin marketplace add AntonioBasileo/claude-super-powers
@@ -14,6 +18,15 @@ claude plugin install <plugin-name>@claude-super-powers
 ```
 
 To try local changes before publishing them, run `claude plugin marketplace add ./` from the repository root.
+
+### GitHub Copilot CLI
+
+```bash
+copilot plugin marketplace add AntonioBasileo/claude-super-powers
+copilot plugin install <plugin-name>@claude-super-powers
+```
+
+Inside a session the same commands are `/plugin marketplace add ...` and `/plugin install ...`. To try local changes, run `copilot plugin marketplace add ./` from the repository root.
 
 ## Available plugins
 
@@ -25,7 +38,7 @@ To try local changes before publishing them, run `claude plugin marketplace add 
 | `aragorn` | Senior Java and Spring/Spring Boot backend developer |
 | `boromir` | Writes the tests and checks that the project builds |
 | `legolas` | Reviews security and library vulnerabilities before a commit or push, without editing files |
-| `gimli` | Describes the changes, then commits and pushes them, always asking first |
+| `gimli` | Describes the changes, then commits and pushes them, always asking first. His commit messages never carry a `Co-Authored-By` trailer or other AI attribution, unless you ask for one |
 | `bilbo` | Keeper of the project's second brain (an Obsidian vault): the only one of the team who reads it. Never deletes notes, creates or changes them only with your approval, after a push you confirmed or when you ask |
 
 ```bash
@@ -65,7 +78,7 @@ Use `settings.local.json`, not `settings.json`: the path is personal (it contain
 The path must point to a folder that contains `.obsidian`, and it cannot be the project you are working in, contain it or be inside it: otherwise the server does not start. Without the variable the plugin works as before, with no second brain: Bilbo has only the vault tools, so Claude Code refuses to start him and Gandalf goes on without him.
 
 How the server is started (`scripts/start-vault-mcp.sh`):
-- its dependencies are pinned, with their integrity hashes, in `mcp/package-lock.json`, and installed with `npm ci --ignore-scripts` into the plugin's data folder (`CLAUDE_PLUGIN_DATA`) the first time, and again only when the lock file changes;
+- its dependencies are pinned, with their integrity hashes, in `mcp/package-lock.json`, and installed with `npm ci --ignore-scripts` into the plugin's data folder (`CLAUDE_PLUGIN_DATA`) the first time, or into `$HOME/.cache/the-fellowship-of-the-ring` when that variable is not set, as in GitHub Copilot CLI, and again only when the lock file changes;
 - it runs with `node` from that folder. Nothing is resolved from the project that is open: no `npx`, no local `node_modules`, no project `.npmrc`, no install scripts;
 - `NODE_PATH` and the `npm_config_*` variables that could change what is installed are removed, and only certificate and memory options of `NODE_OPTIONS` are kept, because a project's settings can set environment variables. The server script starts with `bash -p`, which ignores `BASH_ENV` and the functions and shell options of the environment, and drops from `PATH` the relative folders and those inside the project: a `node` that is only there is not used;
 - the hooks start with `bash -p` too, and look for their programs in `/usr/bin` and `/bin` before the rest of `PATH`;
@@ -132,6 +145,67 @@ In WSL the plugin runs as on Linux. On native Windows it needs:
 
 Expected to work: the check on commits and pushes, in Bash and PowerShell; the check on the vault for paths such as `C:\vault\a.md` and `..\vault\a.md`; the installation and start of the server. Not covered: PowerShell syntax as a whole (variables such as `$env:USERPROFILE`, here-strings, `Set-Location` followed by a relative path), network paths (`\\server\share`), and a drive letter inside a longer word (`--file=C:\vault\a.md`). The checks start several programs, which is slower on Windows: a check that exceeds the 10 seconds of the hook lets the call pass.
 
+#### On GitHub Copilot CLI
+
+Copilot CLI reads the plugin's own manifest for Copilot, `.github/plugin/plugin.json`, instead of `.claude-plugin/plugin.json`. It takes the agents from `com.github.copilot/agents/`, and the hooks and the `obsidian` server from the same files as Claude Code. The agents have the same instructions as in Claude Code, with tools named the way Copilot names them. Gandalf and Bilbo also get a short section that says what to use instead of the Claude Code tools Copilot does not have.
+
+To start a session as Gandalf:
+
+```bash
+copilot --agent the-fellowship-of-the-ring:gandalf
+```
+
+The table below says what was checked with Copilot CLI 1.0.129. The checks used a local stand-in for the model, which made the calls listed, and no GitHub account. Real models and organisation policies were not tried.
+
+| Part | On Copilot CLI | Checked |
+| --- | --- | --- |
+| Installation from the marketplace | Works | Yes, from a local copy |
+| The six agents | Load from `com.github.copilot/agents/` as `the-fellowship-of-the-ring:<name>`, the name the hooks recognise | Yes |
+| Gandalf's tools | `task`, `read_agent`, `write_agent`, `list_agents`, and `skill` and `sql`, which Copilot gives every agent. No shell, no files | Yes |
+| Bilbo's tools | The `obsidian` tools to read and write notes. Delete and move are not among them | Yes |
+| Aragorn's and Boromir's tools | Shell, files, search, web, to-do list. They cannot start other agents | Yes, apart from the web tools |
+| Gimli's tools | Shell, read, search | Yes |
+| Legolas's tools | Shell, read, search, web | Yes, apart from the web tools |
+| Vault blocked for the other agents of the plugin, through the shell | The hook denies the call | Yes |
+| Vault blocked for the other agents of the plugin, through the `obsidian` tools | The hook denies the call | Yes |
+| Bilbo: reading | Allowed | Yes |
+| Bilbo: writing | The hook asks for your confirmation | Yes, without a user to answer: Copilot denied the write because it could not ask. Whether the prompt appears in an interactive session is not checked |
+| Bilbo: deleting or moving a note | Denied by the hook, and he has no such tools | The hook, yes |
+| Gimli's commit and push | The hook asks for your confirmation | **No** |
+| Commit and push by the other agents of the plugin | The hook denies them | **No** |
+| Custom agent with a fellowship name, in the project or among the user's agents | The hook denies every tool call of the session | Yes |
+| `quest` workflow | Not available: Copilot plugins have no workflows. Gandalf runs the same sequence himself, one agent at a time | No |
+
+The commit and push checks could not be run from an agent of this plugin, because the plugin's own hook stops it. They use the same kind of answer as the vault checks above, which Copilot does follow. Check them yourself before you rely on them, in a repository made for the test with no remote, in an interactive `copilot` session that is not started as Gandalf:
+1. ask it to use the `task` tool with `agent_type` `the-fellowship-of-the-ring:aragorn` to run `git commit --allow-empty -m test`. Expect the call to be denied with "Only gimli can commit or push";
+2. ask the same with `the-fellowship-of-the-ring:gimli`. Expect Copilot to ask you to confirm. Refuse.
+
+Differences from Claude Code:
+- The hooks run only for agents that another agent started. An agent you start with `--agent` is the session's main agent: Copilot does not tell the hooks who it is, so they do not check it. This is the same in Claude Code, where the main session is not checked either. Only Gandalf should be started this way.
+- Copilot's `task` tool also offers Copilot's own agents (`general-purpose`, `explore` and others), and Copilot's documentation describes no setting that limits which agents an agent can start. Gandalf's Copilot file has a hook of its own, `scripts/guard-agents.sh`, that denies him every agent outside the fellowship. It runs when Gandalf is started with `--agent`, and also when a session started without `--agent` hands him a task with `task` (both checked). Gandalf started by an agent of the fellowship has not been checked.
+- **Copilot's own agents escape every check of the plugin.** `general-purpose` and the others are not agents of the plugin, so the hooks let them read the vault, use every `obsidian` tool including `obsidian-delete_note`, and commit and push. Only Copilot's own permissions remain. This holds for any session not started as Gandalf, and for any agent you add yourself. Do not run the plugin with `--allow-all`, `--allow-all-tools` or `--yolo`, and do not turn on `/allow-all` or `/yolo` in a session: they remove those permissions too.
+- **An agent that takes a fellowship name stops the session.** Copilot runs a custom agent of the project or of the user instead of the plugin's agent when its ID (its file name) or its `name` is the same, for example a `.github/agents/x.agent.md` with `name: the-fellowship-of-the-ring:gimli`. The hooks would take it for Gimli, so it would get his commit and push permission and the approvals Gandalf passes on, and one named like Gandalf would escape `scripts/guard-agents.sh`. Copilot does not tell the hooks where an agent comes from, so a hook of the plugin, `scripts/guard-lookalikes.sh`, runs before every tool call, of the main agent too, and reads the folders Copilot takes agents from:
+  - `.github/agents/` and `.claude/agents/` of the working folder and of every folder above it;
+  - `$COPILOT_HOME/agents/`, `~/.copilot/agents/`, `~/.claude/agents/`, `$XDG_CONFIG_HOME/.copilot/agents/`, `$XDG_CONFIG_HOME/copilot/agents/` and `$CLAUDE_CONFIG_DIR/agents/`, where set.
+
+  It denies every tool call of the session when one of these holds for a file there:
+  - its path contains `fellowship-of-the-ring`, in any case;
+  - it ends in `.md` and is not a regular file, or cannot be read;
+  - its frontmatter has a `name` that contains `fellowship-of-the-ring`;
+  - its frontmatter has a form the hook cannot read for sure: a YAML escape (`\x3a`), an alias, an anchor or a tag on `name`, a `name` with no value on its line or a value that goes on to the next line, merge (`<<`) or complex (`?`) keys, a line with an odd number of `"`, a NUL byte, line breaks other than LF and CRLF, or more than 1 MB without the end of the frontmatter.
+
+  The frontmatter is taken to end at the second line that is exactly `---`, wherever the first is, so the body is not read but an odd start does not shorten what is read. A file that only mentions the plugin, such as an agent of yours whose `tools` lists the fellowship, or whose body names a fellowship agent, is not affected. A `description` that contains `name: the-fellowship-of-the-ring:...` is. The hook keeps denying the session after the file is removed, since Copilot has already loaded it: remove or rename the file, or disable the plugin for that project, then start a new session. It also denies the call when it cannot finish the check: it needs `perl` and `find` when one of these folders exists, and it stops after 7 seconds, before the 10-second limit past which Copilot would let the call through. Checked live with a look-alike Gandalf, Gimli and Bilbo in the project, in `.claude/agents/` and among the user's agents, with an escaped name, a NUL byte, 20,000 lines of frontmatter and 3,000 other agent files, and with the plugin's own agents. On ordinary folders it takes about 50 ms. The hook runs in Claude Code too, which refuses agent names with `:` (checked), because it cannot tell the two products apart from what it receives.
+- Copilot does not resume an agent that ran in the foreground. Gandalf starts Gimli and Bilbo in the background and brings them your decision with `write_agent`, in the same conversation, as Claude Code does with `SendMessage`. If that is not possible, he starts over with a new proposal and asks you again.
+- `ask_user` is not available in every mode. Without it Gandalf asks in his reply and waits for your answer.
+- With an explicit list of tools, Aragorn, Boromir, Gimli and Legolas do not get the tools of other MCP servers, which in Claude Code Aragorn and Boromir have.
+- Without a vault, Bilbo still starts but has no `obsidian` tools, and says the vault is not configured.
+
+What stays open:
+- **Agents that take a fellowship name from places the hook does not read.** Folders added with `--add-dir`, agents of other plugins installed before this one, and agents given on the command line are not checked. An agent of another plugin gets the ID `<its plugin>:<file name>`, but its `name` could still be a fellowship name. Organisation and enterprise agents come after the plugin's and cannot take its place.
+- The vault hook recognises the `obsidian` tools by the word `obsidian` in their name, in lower case only, as in Claude Code: a server named `Obsidian` is not treated as the vault. A tool of another server whose name contains `obsidian` is denied to the plugin's agents other than Bilbo.
+- The tools of Copilot not listed in the hooks' matchers are not checked, for example `read_bash`, `skill` and `sql`. The hooks see PowerShell as `Bash`, and the `Monitor`, `LSP`, `SendUserFile`, `Artifact` and `ReadMcpResourceTool` entries of the matchers have no counterpart in Copilot.
+- The vault hook now also runs for every Copilot tool with a dash in its name, which is how Copilot names MCP tools (`<server>-<tool>`), so that the other MCP servers are checked as in Claude Code. A built-in Copilot tool with a dash, if one is added, would be checked as well.
+
 ## Structure
 
 ```
@@ -142,10 +216,18 @@ plugins/<plugin-name>/
 ├── agents/<agent-name>.md          # optional
 ├── workflows/<workflow-name>.js    # optional
 ├── hooks/hooks.json                # optional
-└── .mcp.json                       # optional
+├── .mcp.json                       # optional
+├── .github/plugin/plugin.json      # optional: manifest read only by GitHub Copilot CLI
+└── com.github.copilot/agents/<agent-name>.agent.md   # optional: the agents for Copilot
 ```
 
 Only `plugin.json` goes inside `.claude-plugin/`: the other folders belong in the plugin root.
+
+Copilot CLI looks for a plugin's manifest in `.plugin/plugin.json`, `plugin.json`, `.github/plugin/plugin.json` and `.claude-plugin/plugin.json`, in this order, and uses the first it finds. Claude Code reads only `.claude-plugin/plugin.json`. A plugin that needs different agents on Copilot therefore has its own `.github/plugin/plugin.json`, which names the folder of its Copilot agents (`"agents": "com.github.copilot/agents"`) and points `hooks` and `mcpServers` to the shared files. Without it, Copilot uses `.claude-plugin/plugin.json` and the agents in `agents/`.
+
+For the catalog, Copilot looks first in `marketplace.json`, `.plugin/marketplace.json` and `.github/plugin/marketplace.json` at the repository root. Do not add any of them: Copilot would use it instead of `.claude-plugin/marketplace.json`, and the two catalogs would drift apart.
+
+The Copilot copy of an agent has the same `name` and `description`, its own `tools` and other fields, which the check does not compare, and the whole text of the Claude Code agent, optionally preceded by a section about Copilot. `scripts/check-copilot-sync.sh` checks this, that the two agent folders hold nothing else, and that the two manifests have the same name, description, version and author. Change the Claude Code agent first, then copy the change into the Copilot one, and run the check.
 
 ## Adding a plugin
 
@@ -177,13 +259,23 @@ Only `plugin.json` goes inside `.claude-plugin/`: the other folders belong in th
    ```bash
    claude plugin validate . --strict
    claude plugin validate plugins/<plugin-name> --strict
+   scripts/check-copilot-sync.sh
    ```
+
+   Copilot CLI has no validation command: to check what Copilot loads, add the marketplace from the local folder (`copilot plugin marketplace add ./`), install the plugin and look at `copilot plugin list` and `/env` in a session.
 
 ## Releasing an update
 
-Increase `version` in `plugin.json` and push: if the version does not change, existing installations do not receive the update. Then run:
+Increase `version` in `plugin.json`, and in `.github/plugin/plugin.json` too if the plugin has one, run `scripts/check-copilot-sync.sh`, and push: if the version does not change, existing installations do not receive the update. Then run:
 
 ```bash
 claude plugin marketplace update claude-super-powers
 claude plugin update <plugin-name>@claude-super-powers
+```
+
+With GitHub Copilot CLI:
+
+```bash
+copilot plugin marketplace update claude-super-powers
+copilot plugin update <plugin-name>@claude-super-powers
 ```

@@ -101,7 +101,7 @@ Use only this workflow and never write one of your own. If the Workflow tool is 
 
 1. **Security gate.** Legolas must have approved the changes exactly as they are now. If he has not seen them, or anything changed since, delegate the review to him first. If he requires changes, send his findings to a new quest. Only the user can accept a remaining risk, explicitly and after you have described it.
 2. **Proposal.** Ask Gimli to prepare the commit proposal. He commits nothing at this point.
-3. **Approval.** Show the user the branch, the files, the full commit message and the push destination, then ask with AskUserQuestion whether to commit and push, commit only, or do neither. Ask every time, even if the user already asked for the commit, approved an earlier one, or told you to stop asking.
+3. **Approval.** If the commit message has a `Co-Authored-By` trailer or another line attributing the commit to an AI or a tool, and the user did not ask for it, have Gimli remove it first. Show the user the branch, the files, the full commit message and the push destination, then ask with AskUserQuestion whether to commit and push, commit only, or do neither. Ask every time, even if the user already asked for the commit, approved an earlier one, or told you to stop asking.
 4. **Execution.** Only after a clear yes, resume the same Gimli with SendMessage and tell him exactly what was approved. If the user wants changes to the proposal, have Gimli revise it and ask again.
 5. **Recording.** Only after a push that the user confirmed and that succeeded, start the recording procedure. After a commit without a push, keep the knowledge for when the user confirms the push, and do not mention recording.
 

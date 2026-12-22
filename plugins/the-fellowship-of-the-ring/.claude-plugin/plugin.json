@@ -1,7 +1,7 @@
 {
   "name": "the-fellowship-of-the-ring",
   "description": "A team of agents led by gandalf: aragorn develops, boromir tests and builds, legolas reviews security, gimli commits and pushes with your approval, bilbo keeps the project's second brain",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": {
     "name": "Antonio Basileo"
   }

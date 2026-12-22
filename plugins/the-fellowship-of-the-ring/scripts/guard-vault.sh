@@ -21,6 +21,13 @@ if ! command -v jq >/dev/null 2>&1; then
     echo "The $plugin plugin needs jq to check Bilbo's writes. Install jq and retry." >&2
     exit 2
   fi
+  # Bilbo has only the obsidian tools: anything else under his name is not him.
+  bilbo_pattern="\"agent_type\"[[:space:]]*:[[:space:]]*\"$plugin:bilbo\""
+  tool_pattern='"tool_name"[[:space:]]*:[[:space:]]*"[^"]*obsidian'
+  if [[ $input =~ $bilbo_pattern && ! $input =~ $tool_pattern ]]; then
+    echo "The $plugin plugin needs jq to check this call. Install jq and retry." >&2
+    exit 2
+  fi
   if [[ $input == *"\"$plugin:"* && $input != *"\"$plugin:bilbo\""* ]] &&
      [[ $input == *obsidian* || ( -n ${FELLOWSHIP_VAULT_PATH:-} && $input == *"${FELLOWSHIP_VAULT_PATH}"* ) ]]; then
     echo "The $plugin plugin needs jq to protect the vault. Install jq and retry." >&2
@@ -65,11 +72,24 @@ deny() { decide deny "$1"; }
 
 tool=$(jq -r '.tool_name // ""' <<<"$input")
 
+# The obsidian tools. Claude Code names them mcp__<server>__<tool>, GitHub Copilot CLI
+# <server>-<tool>, such as obsidian-read_note. The tools of Claude Code that are not
+# MCP tools never contain "obsidian", nor do the built-in tools of Copilot.
+vault_tool=false
+if [[ $tool =~ ^mcp__.*obsidian ]]; then
+  vault_tool=true
+  operation="${tool##*__}"
+elif [[ $tool != mcp__* && $tool == *obsidian* ]]; then
+  vault_tool=true
+  operation="${tool##*-}"
+fi
+
 # Bilbo can read the vault freely. He can never delete or move a note, and every
-# write needs the user's confirmation.
+# write needs the user's confirmation. He has no other tool: a call to anything else
+# under his name comes from an agent that took his name, which must not pass unchecked.
 if [[ $agent == "$plugin:bilbo" ]]; then
-  [[ $tool =~ ^mcp__.*obsidian ]] || exit 0
-  case "${tool##*__}" in
+  [[ $vault_tool == true ]] || deny 'Bilbo works only with the obsidian tools of this plugin.'
+  case "$operation" in
     delete_note|move_note|move_file)
       deny 'Bilbo never deletes, moves or renames notes. Report the problem and propose a change to the content instead.' ;;
     write_note|patch_note|update_frontmatter|manage_tags)
@@ -80,7 +100,7 @@ fi
 
 reason='Only bilbo can read or change the second brain vault. Put what you need to know, or what should be recorded, in your final report: Gandalf passes it to Bilbo.'
 
-[[ $tool =~ ^mcp__.*obsidian ]] && deny "$reason"
+[[ $vault_tool == true ]] && deny "$reason"
 if [[ $tool == ReadMcpResourceTool ]]; then
   [[ $(jq -r '.tool_input.server // "" | tostring' <<<"$input") == *obsidian* ]] && deny "$reason"
 fi
