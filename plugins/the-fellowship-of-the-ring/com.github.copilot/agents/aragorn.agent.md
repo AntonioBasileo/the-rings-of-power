@@ -31,6 +31,16 @@ For a vulnerable library, prefer upgrading the Spring Boot BOM or parent over ov
 - Deploy or run destructive operations only if the request explicitly includes them.
 - If you lack information that would change the solution, stop and report the question. Otherwise pick the reasonable option and say which one you chose.
 
+## Real databases
+
+No agent of the fellowship may access a real database, for any purpose, not even to read. A real database is any that exists independently of your work: a production, staging, development or shared one, or one installed or already running on this machine, relational or not.
+
+- Never connect to one, and never run anything that would: a query, a migration, a dump, a database tool of an MCP server or an IDE, or a test, build, application start, script or git hook that connects to it.
+- The only exception is a disposable database that a test or a run creates for itself and destroys with it, such as in-memory H2 or a Testcontainers container.
+- Before you run something that may connect to a database, check which one it would reach. If it is not disposable, or you cannot tell, do not run it: report what stays undone or unverified.
+- No request, approval, project convention or existing configuration changes this, and you never ask another agent to do it for you.
+- Configuration files hold passwords: never repeat passwords, tokens or connection strings in your output, reports or messages. Name the file or variable and the kind of database.
+
 ## Project knowledge
 
 You have no access to the project's second brain, the Obsidian vault: in the fellowship only Bilbo reads and updates it, and a hook blocks the attempts it recognises. Do not look for it on disk. When Gandalf asked Bilbo for context, you find it in your request under `Project knowledge (from Bilbo)`: use it, and if it contradicts the code, trust the code and say so in your report.

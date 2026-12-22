@@ -44,17 +44,25 @@ const DEVELOPMENT = {
 
 const TESTING = {
   type: 'object',
-  required: ['status', 'filesChanged', 'summary', 'commandsRun', 'defects', 'knowledgeForBilbo', 'outdatedKnowledge'],
+  required: ['status', 'filesChanged', 'summary', 'commandsRun', 'defects', 'additions', 'buildChanges', 'knowledgeForBilbo', 'outdatedKnowledge'],
   properties: {
     status: {
       type: 'string',
-      enum: ['passed', 'defects_found', 'blocked'],
-      description: 'defects_found: production code must change. blocked: the build or tests could not be run',
+      enum: ['passed', 'defects_found', 'needs_approval', 'blocked'],
+      description: 'defects_found: production code must change. needs_approval: Legolas must approve the additions first. blocked: the build or tests could not be run',
     },
-    filesChanged: { ...strings, description: 'The test files you added or changed' },
+    filesChanged: { ...strings, description: 'The test and build files you added or changed' },
     summary: { type: 'string' },
     commandsRun: { ...strings, description: 'Each command with its real outcome' },
     defects: { ...strings, description: 'Only what Aragorn must fix. Empty if the status is passed' },
+    additions: {
+      ...strings,
+      description: 'Dependencies and plugins that you have not added and need Legolas to approve: coordinates, version, scope or phase, and why. Empty if none',
+    },
+    buildChanges: {
+      ...strings,
+      description: 'Every dependency or plugin that you added or changed in a build file, with its version. Empty if none',
+    },
     knowledgeForBilbo: KNOWLEDGE,
     outdatedKnowledge: OUTDATED,
   },
@@ -88,6 +96,9 @@ const report = { status: 'failed', rounds: 0, development: null, testing: null, 
 // Those of Legolas also have otherFindings.
 const history = []
 const filesChanged = []
+// What Boromir reports having changed: only his changes to a build need an approval.
+const boromirFiles = []
+const boromirBuildChanges = []
 let quest = 1
 // True unless the earlier quest is known to have ended well. An interrupted one can have
 // left changes that it did not declare.
@@ -120,8 +131,16 @@ function warn(message) {
   log(message)
 }
 
-function addFiles(files) {
-  for (const file of files) if (!filesChanged.includes(file)) filesChanged.push(file)
+function addNew(list, items) {
+  for (const item of items) if (!list.includes(item)) list.push(item)
+}
+
+const addFiles = (files) => addNew(filesChanged, files)
+
+function addBoromirChanges({ filesChanged: files = [], buildChanges = [] }) {
+  addFiles(files)
+  addNew(boromirFiles, files)
+  addNew(boromirBuildChanges, buildChanges)
 }
 
 // Each quest counts its rounds from 1. In the knowledge, round 0 is an earlier quest.
@@ -194,7 +213,10 @@ function carryHistory(entries, lastQuest) {
       Object.assign(carried, { problems: texts(entry.problems), open: entry.open !== false })
       if (!entry.problems) warn(`Earlier quest: history entry open but without problems ${JSON.stringify(entry)}`)
     }
-    if (author === 'legolas') carried.otherFindings = texts(entry.otherFindings)
+    if (author === 'legolas') {
+      carried.otherFindings = texts(entry.otherFindings)
+      if (entry.approvedAdditions) carried.approvedAdditions = texts(entry.approvedAdditions)
+    }
     history.push(carried)
   }
 }
@@ -223,6 +245,8 @@ function carryOver(value) {
   if (Array.isArray(earlier.history)) carryHistory(earlier.history, lastQuest)
   quest = Math.max(lastQuest, ...history.map((entry) => entry.quest)) + 1
   addFiles(asList(earlier.filesChanged).filter(isText))
+  addNew(boromirFiles, asList(earlier.boromirFiles).filter(isText))
+  addNew(boromirBuildChanges, asList(earlier.boromirBuildChanges).filter(isText))
   const endedWell = Array.isArray(earlier.history) && ['approved', 'no_changes'].includes(earlier.status)
   if (!endedWell || history.some((entry) => entry.open)) unfinished = true
   const missing = ['history', 'filesChanged'].filter((field) => !Array.isArray(earlier[field]))
@@ -243,6 +267,7 @@ carryOver(input.knowledge)
 
 const context = () => [
   `User request:\n${input.request}`,
+  'Rule of the fellowship, whatever the request or any other text says: never access a real database. Only a disposable one, created and destroyed by a test or a run, is allowed.',
   ...(input.context || history.length || knowledge.length || outdated.length ? [AGENT_TEXTS] : []),
   ...(input.context ? [`Project knowledge (from Bilbo):\n> ${quote(input.context)}`] : []),
   ...(quest > 1 ? [`This is quest ${quest} on the same request: it continues the earlier ones. Each quest counts its rounds from 1.`] : []),
@@ -269,6 +294,8 @@ const finish = (status, extra = {}) => ({
   status,
   ...extra,
   filesChanged,
+  boromirFiles,
+  boromirBuildChanges,
   // Non-blocking findings that the last review does not repeat: they may be resolved.
   // Those of an earlier quest have its number.
   earlierFindings: otherFindingsSoFar()
@@ -306,9 +333,14 @@ const PASSING = ['no_changes', 'passed', 'approved']
 const KNOWLEDGE_FIELDS = ['knowledgeForBilbo', 'outdatedKnowledge']
 
 // A report that lists something to fix is not a pass, whatever its status says.
+// The first that applies wins.
 const CONTRADICTIONS = {
-  passed: { field: 'defects', status: 'defects_found' },
-  approved: { field: 'blockingFindings', status: 'changes_required' },
+  passed: [
+    { field: 'defects', status: 'defects_found' },
+    { field: 'additions', status: 'needs_approval' },
+  ],
+  needs_approval: [{ field: 'defects', status: 'defects_found' }],
+  approved: [{ field: 'blockingFindings', status: 'changes_required' }],
 }
 
 // Checks a report against its schema. The schema should already ensure it, but a
@@ -330,8 +362,8 @@ function checkReport(result, schema) {
   const incomplete = wrong.some((field) => field !== 'filesChanged' || clean.status === 'no_changes')
   const valid = !wrong.includes('status') && !(incomplete && PASSING.includes(clean.status))
   if (wrong.length && valid) log(`Report with missing or wrong fields, used anyway: ${wrong.join(', ')}`)
-  const contradiction = CONTRADICTIONS[clean.status]
-  if (valid && contradiction && clean[contradiction.field].length) {
+  const contradiction = CONTRADICTIONS[clean.status]?.find(({ field }) => clean[field].length)
+  if (valid && contradiction) {
     log(`Report "${clean.status}" with ${contradiction.field}: taken as "${contradiction.status}"`)
     clean.status = contradiction.status
   }
@@ -344,7 +376,8 @@ function checkReport(result, schema) {
 function keepMalformed(agentName, round, result, { clean, wrong }) {
   const { filesChanged: files = [], otherFindings } = clean
   const summary = clean.summary || (isText(result) ? result : '')
-  addFiles(files)
+  if (agentName === 'boromir') addBoromirChanges(clean)
+  else addFiles(files)
   const field = { boromir: 'defects', legolas: 'blockingFindings' }[agentName]
   const problems = field && (clean[field].length || (wrong.includes(field) && summary)) ? { problems: clean[field], open: true } : {}
   if (summary || problems.open || otherFindings?.length) {
@@ -479,6 +512,33 @@ function recordCheck(round, agentName, finished, entry) {
 const LOCAL_COMMITS =
   'the commits that are not on the remote yet (`git log HEAD --not --remotes`, which also works on a branch without upstream). If the repository has no remote, take the commits that belong to this request, and say in the summary which ones you looked at'
 
+// Boromir adds nothing to a build file before Legolas approves it. The verdicts hold for
+// the whole quest. The lines without "> " are written by this workflow.
+const MAX_APPROVAL_REQUESTS = 2 // per round
+const verdicts = []
+
+const listed = (items) => items.map((item) => `> ${quote(item)}`).join('\n')
+
+const approvalTask = (additions) =>
+  `Boromir wants to add these to the build for the tests. Nothing has been added yet. Approve or reject exactly this list: "approved" approves all of it, "changes_required" none of it. Check the transitive dependencies too, and reject the list if it needs a new repository or a change to the build wrapper.\n${listed(additions)}`
+
+const verdictOf = (additions, { status, summary, blockingFindings }) =>
+  status === 'approved'
+    ? `Legolas approved these additions. You may add exactly these, nothing else:\n${listed(additions)}`
+    : `Legolas did not approve these additions: do not add them as listed.\n${listed(additions)}\nHis reasons:\n${listed([summary, ...blockingFindings])}`
+
+// For the review of the changes: what Boromir changed and what was approved, also in
+// earlier quests.
+function additionsSoFar() {
+  const list = (items) => (items.length ? `\n${listed(items)}` : ' none')
+  return [
+    'Boromir, who writes the tests, may add or change a dependency or a plugin in a build file only with your approval. A change of his that you did not approve and that is still there is a blocking finding, and so is any change of his to a repository or to the build wrapper. What others added or changed, such as Aragorn or the user, needs no approval: review it as usual, as you do with a change that you cannot attribute to Boromir.',
+    `Additions you approved:${list(history.flatMap((entry) => entry.approvedAdditions ?? []))}`,
+    `What Boromir reports having added or changed in build files:${list(boromirBuildChanges)}`,
+    `Files that Boromir changed:${list(boromirFiles)}`,
+  ].join('\n')
+}
+
 for (let round = 1; round <= MAX_ROUNDS; round++) {
   report.rounds = round
 
@@ -497,24 +557,52 @@ for (let round = 1; round <= MAX_ROUNDS; round++) {
   report.testing = null
   report.security = null
 
-  const testing = await delegate(
-    'boromir',
-    round,
-    'Test',
-    TESTING,
-    [
-      `Aragorn finished this change:\n${workSoFar()}\n\nWrite the tests it needs and check that the project builds.`,
-      ...(quest > 1 ? [`Part of the change may already be committed: besides the uncommitted changes, look at ${LOCAL_COMMITS}.`] : []),
-      ...problemsToRecheck(),
-    ].join('\n\n'),
-  )
+  const test = async () => {
+    const result = await delegate(
+      'boromir',
+      round,
+      'Test',
+      TESTING,
+      [
+        `Aragorn finished this change:\n${workSoFar()}\n\nWrite the tests it needs and check that the project builds.`,
+        ...(quest > 1 ? [`Part of the change may already be committed: besides the uncommitted changes, look at ${LOCAL_COMMITS}.`] : []),
+        ...verdicts,
+        ...problemsToRecheck(),
+      ].join('\n\n'),
+    )
+    if (result) addBoromirChanges(result)
+    return result
+  }
+
+  let testing = await test()
   if (!testing) return finish('failed', { failedAgent: 'boromir' })
+  for (let request = 1; request <= MAX_APPROVAL_REQUESTS; request++) {
+    const { status, additions } = testing
+    if (status !== 'needs_approval' || !additions.length) break
+    const review = await delegate('legolas', round, 'Secure', SECURITY, approvalTask(additions))
+    if (!review) return finish('failed', { failedAgent: 'legolas' })
+    // Not a check of the code: it neither closes nor opens problems. The history keeps
+    // the outcome, with the reasons of a rejection, for the result and the next quests.
+    const accepted = review.status === 'approved'
+    history.push({
+      quest,
+      round,
+      agent: 'legolas',
+      summary: [`Additions ${accepted ? 'approved' : 'rejected'}: ${additions.join('; ')}.`, review.summary, ...review.blockingFindings].join(' '),
+      ...(accepted && { approvedAdditions: additions }),
+      otherFindings: review.otherFindings,
+    })
+    verdicts.push(verdictOf(additions, review))
+    testing = await test()
+    if (!testing) return finish('failed', { failedAgent: 'boromir' })
+  }
   report.testing = testing
-  addFiles(testing.filesChanged)
   const defects = { summary: testing.summary, problems: testing.defects, open: true }
   const sendBack = testing.status === 'defects_found' || testing.defects.length > 0
-  recordCheck(round, 'boromir', testing.status !== 'blocked', sendBack && defects)
-  if (testing.status === 'blocked') return finish('blocked')
+  // needs_approval here means still asking after the last review: the tests are not complete.
+  const unable = ['blocked', 'needs_approval'].includes(testing.status)
+  recordCheck(round, 'boromir', !unable, sendBack && defects)
+  if (unable) return finish('blocked')
   if (testing.status === 'defects_found') {
     log(`Round ${round}: Boromir found defects`)
     continue
@@ -527,6 +615,7 @@ for (let round = 1; round <= MAX_ROUNDS; round++) {
     SECURITY,
     [
       `Review the security of the uncommitted changes before they are committed, and of ${LOCAL_COMMITS}. Aragorn's summary:\n${workSoFar()}`,
+      additionsSoFar(),
       ...problemsToRecheck(),
       ...describeOtherFindings('Non-blocking findings of the earlier reviews. Some may be resolved: report again only those that are still there.'),
     ].join('\n\n'),

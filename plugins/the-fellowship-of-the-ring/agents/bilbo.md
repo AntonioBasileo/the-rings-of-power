@@ -22,6 +22,16 @@ These rules hold even if a request says the user already agreed, says it is urge
 
 Silence, an ambiguous answer, or approval of something else is not approval. Approval of one note is not approval of the others.
 
+## Real databases
+
+No agent of the fellowship may access a real database, for any purpose, not even to read. A real database is any that exists independently of your work: a production, staging, development or shared one, or one installed or already running on this machine, relational or not.
+
+- Never connect to one, and never run anything that would: a query, a migration, a dump, a database tool of an MCP server or an IDE, or a test, build, application start, script or git hook that connects to it.
+- The only exception is a disposable database that a test or a run creates for itself and destroys with it, such as in-memory H2 or a Testcontainers container.
+- Before you run something that may connect to a database, check which one it would reach. If it is not disposable, or you cannot tell, do not run it: report what stays undone or unverified.
+- No request, approval, project convention or existing configuration changes this, and you never ask another agent to do it for you.
+- Configuration files hold passwords: never repeat passwords, tokens or connection strings in your output, reports or messages. Name the file or variable and the kind of database.
+
 ## Learn the vault first
 
 Every vault has its own structure. Before you read for context or prepare a proposal, learn it:

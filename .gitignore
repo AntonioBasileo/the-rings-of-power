@@ -25,3 +25,6 @@ replay_pid*
 
 # IntelliJ IDEA
 .idea/
+
+# Claude Code local settings
+/.claude/
