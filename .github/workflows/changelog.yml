@@ -1,0 +1,45 @@
+name: Changelog
+
+# Merging a pull request into master is a push to master, so this trigger covers
+# both. A pull_request trigger would run the workflow twice for the same merge.
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: write
+
+# One run at a time, so that two close pushes do not race to update the file.
+concurrency:
+  group: changelog
+  cancel-in-progress: false
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The branch tip rather than the pushed commit, with the whole history.
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        with:
+          version: v2.14.2
+          config: .git-cliff/cliff.toml
+          args: --verbose
+        env:
+          OUTPUT: CHANGELOG.md
+
+      # A push made with GITHUB_TOKEN does not start workflows again, so no loop.
+      - name: Commit CHANGELOG.md if it changed
+        run: |
+          git add CHANGELOG.md
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "docs(changelog): update CHANGELOG.md"
+          git push

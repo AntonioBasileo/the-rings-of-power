@@ -239,6 +239,12 @@ For the catalog, Copilot looks first in `marketplace.json`, `.plugin/marketplace
 
 The Copilot copy of an agent has the same `name` and `description`, its own `tools` and other fields, which the check does not compare, and the whole text of the Claude Code agent, optionally preceded by a section about Copilot. `scripts/check-copilot-sync.sh` checks this, that the two agent folders hold nothing else, and that the two manifests have the same name, description, version and author. Change the Claude Code agent first, then copy the change into the Copilot one, and run the check.
 
+## Changelog
+
+[`CHANGELOG.md`](CHANGELOG.md) lists every commit with its date and author. Do not edit it by hand: after each push to `master`, merged pull requests included, the [Changelog workflow](.github/workflows/changelog.yml) rebuilds it with [git-cliff](https://git-cliff.org), configured in [`.git-cliff/cliff.toml`](.git-cliff/cliff.toml), and commits it. Run `git pull --rebase` before your next push, to get that commit.
+
+To preview it in the terminal, with git-cliff installed, run `git cliff --config .git-cliff/cliff.toml` from the repository root. It leaves `CHANGELOG.md` untouched.
+
 ## Adding a plugin
 
 1. Create `plugins/<plugin-name>/.claude-plugin/plugin.json`:
