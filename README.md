@@ -63,8 +63,9 @@ To make it permanent, add this key to `~/.claude/settings.json` (every project) 
 
 In Claude Code, at the start of a session a hook (`scripts/link-gandalf.sh`) creates the link `~/.claude/agents/gandalf.md` to the plugin's `agents/gandalf.md`, so that you can mention him as `@gandalf`. Claude Code may list him only from the session after the one that created the link.
 
-- The hook updates the link when it leads to a folder of this plugin, for example after an update. It never touches a file of yours with that name, or a link that leads elsewhere.
-- **Uninstalling or disabling the plugin does not remove the link. Remove it by hand:** `rm ~/.claude/agents/gandalf.md` (check first that it is a link to this plugin: `ls -l ~/.claude/agents/gandalf.md`).
+- The hook updates the link when it leads to a copy of this plugin, for example after an update: a folder named `the-fellowship-of-the-ring`, a synced copy in `~/.claude/plugins/synced/`, or the copy of the Claude desktop app (`~/Library/Application Support/Claude/local-agent-mode-sessions/.../rpm/plugin_<id>/`). It never touches a file of yours with that name, or a link that leads elsewhere. With more than one copy installed, the link leads to the one whose hook ran last, which may be an older version.
+- The folder of the desktop app's copy does not have the plugin's name. While it exists, the hook reads its `plugin.json` (with `jq`) to know whose it is. Once the app has removed it, only the shape of the path is left: a broken link to the `agents/gandalf.md` of another plugin of the app would be taken for this plugin's and pointed here.
+- **Uninstalling or disabling the plugin does not remove the link. Remove it by hand:** `rm ~/.claude/agents/gandalf.md` (check first where it leads, with `ls -l ~/.claude/agents/gandalf.md`: in the desktop app the path ends in `rpm/plugin_<id>/agents/gandalf.md`).
 - The link is not created on GitHub Copilot CLI or on native Windows, and it is always in `~/.claude`, also when `CLAUDE_CONFIG_DIR` points elsewhere.
 - Mentioned this way, Gandalf runs as a subagent of the session: your main session still receives the request and passes it on. To have him receive every request, make him the session's agent, as above.
 
