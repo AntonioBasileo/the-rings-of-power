@@ -1,5 +1,5 @@
 {
-  "description": "Requires the user's confirmation before gimli commits or pushes and blocks the other agents of the fellowship from doing so. Among the plugin's agents, lets only bilbo use the second brain vault, never lets him delete or move notes and asks the user to confirm each of his writes. Denies every tool call of a session that has a project or personal agent file which may take the name of one of the plugin's agents. At session start, in Claude Code only, links gandalf into the personal agents",
+  "description": "Requires the user's confirmation before gimli commits or pushes and blocks the other agents of the fellowship from doing so. Lets only boromir run the jacoco-coverage skill. Among the plugin's agents, lets only bilbo use the second brain vault, never lets him delete or move notes and asks the user to confirm each of his writes. Denies every tool call of a session that has a project or personal agent file which may take the name of one of the plugin's agents. At session start, in Claude Code only, links gandalf into the personal agents",
   "hooks": {
     "SessionStart": [
       {
@@ -29,6 +29,16 @@
           {
             "type": "command",
             "command": "PATH=\"/usr/bin:/bin${PATH:+:$PATH}\" exec /usr/bin/env bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-git.sh\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Skill|skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PATH=\"/usr/bin:/bin${PATH:+:$PATH}\" exec /usr/bin/env bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/guard-skills.sh\"",
             "timeout": 10
           }
         ]

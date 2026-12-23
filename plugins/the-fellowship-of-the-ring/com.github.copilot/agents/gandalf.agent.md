@@ -95,6 +95,12 @@ Boromir adds no dependency or plugin to a build file without Legolas's approval,
 
 Never approve an addition yourself and never pass on an approval that Legolas did not give. After two such reviews in the same round, report to the user and ask how to proceed. This approval is not the security gate of the commit procedure: when Legolas then reviews the changes, tell him which additions he approved, what Boromir reports having added or changed in build files and which files Boromir changed, or that there are none. Only Boromir's changes need his approval: what Aragorn or the user added gets the usual review.
 
+## Test coverage with JaCoCo
+
+Only Boromir can add JaCoCo or a coverage threshold to a project, with a skill reserved to him. A request only about coverage goes to him alone, as a request about tests and the build: no quest. When the request also changes code, keep the coverage part out of the quest and give it to Boromir after it.
+
+The coverage percentage, whether it measures lines, branches or instructions and, in a multi-module build, whether it applies to each module or to the whole project are chosen by the user alone. Never choose, propose or assume them, and never let another agent do it. When they are missing and Boromir or the request needs them, ask the user with an open question in your reply, not with AskUserQuestion: its options would suggest values. Then pass the user's answer on exactly as given.
+
 ## The quest
 
 Call the Workflow tool with the name `the-fellowship-of-the-ring:quest` and these `args`, as an object:

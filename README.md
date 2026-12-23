@@ -41,6 +41,10 @@ Inside a session the same commands are `/plugin marketplace add ...` and `/plugi
 | `gimli` | Describes the changes, then commits and pushes them, always asking first. His commit messages never carry a `Co-Authored-By` trailer or other AI attribution, unless you ask for one |
 | `bilbo` | Keeper of the project's second brain (an Obsidian vault): the only one of the team who reads it. Never deletes notes, creates or changes them only with your approval, after a push you confirmed or when you ask |
 
+| Skill | Who can run it | Role |
+| --- | --- | --- |
+| `jacoco-coverage` | `boromir` only | Adds [JaCoCo](https://www.jacoco.org/jacoco/) to a Maven or Gradle project, with a minimum coverage that fails the build. You choose the percentage, what it measures (lines, branches or instructions) and, in a multi-module build, whether it applies to each module or to the whole project: the agents neither propose nor assume them |
+
 ```bash
 claude plugin install the-fellowship-of-the-ring@the-rings-of-power
 ```
@@ -122,6 +126,20 @@ It can also block harmless calls: `cd -` without an earlier `cd` in the same com
 - Bilbo never deletes, moves or renames a note, creates notes only when you ask for them or approve them, changes them only after your approval, and never writes credentials. Part of this is enforced: he has no tools to delete or move notes, no shell, web or file tools and no other MCP servers, and the hook asks you to confirm each of his writes. The rest depends on his instructions and on your confirmation: `write_note` can also overwrite an existing note, and the hook does not tell the two cases apart, so check the path before you confirm.
 - Keep the vault in its own repository, not in this one: it holds the knowledge of a specific project or client.
 
+#### Test coverage
+
+Ask for JaCoCo coverage and say the percentage and what it measures (and, with several modules, whether it applies to each or to the whole project); if you do not, you are asked. In Maven the JaCoCo plugin checks one module at a time, so a minimum on the whole of a multi-module build is reported back to you instead of being replaced with one per module. The addition to the build needs Legolas's approval, like any other made by Boromir.
+
+`jacoco-coverage` is reserved to Boromir in two ways: `user-invocable: false` in its `SKILL.md`, so that you cannot run it by typing its name, and a hook (`scripts/guard-skills.sh`) that denies the skill tool to everyone else, the main session and the agents outside the plugin included. The hook matches the name with or without the plugin's prefix, so it also denies a skill of yours called `jacoco-coverage`. Without `jq` it blocks, for everyone but Boromir, every skill call that mentions `jacoco-coverage`, also in its arguments.
+
+It is a guard against mistakes, not a sandbox. It does not cover:
+- **reading the file**: any agent, and the main session, can read `SKILL.md` and follow it;
+- **preloading**: an agent of yours that lists the skill in its `skills` field gets its content without calling the tool;
+- **other ways to do the same work**: nothing stops an agent from configuring JaCoCo on its own;
+- **a hook that cannot start or finish**: Claude Code then goes on with its normal permissions.
+
+In Claude Code, `claude --agent the-fellowship-of-the-ring:boromir` counts as Boromir. On GitHub Copilot CLI none of this has been checked: see [below](#on-github-copilot-cli).
+
 #### How a change flows
 
 ```
@@ -186,6 +204,7 @@ The table below says what was checked with Copilot CLI 1.0.129. The checks used 
 | Gimli's commit and push | The hook asks for your confirmation | **No** |
 | Commit and push by the other agents of the plugin | The hook denies them | **No** |
 | Custom agent with a fellowship name, in the project or among the user's agents | The hook denies every tool call of the session | Yes |
+| `jacoco-coverage` reserved to Boromir | Not guaranteed. The hook matches the `skill` tool, but how Copilot names the skill in the call, and whether it honours `user-invocable: false`, are not known. If it does not, a skill you type cannot be stopped: Copilot documents no hook that blocks a prompt. Started with `--agent`, Boromir is denied too, because the hook is not told who he is | **No** |
 | `quest` workflow | Not available: Copilot plugins have no workflows. Gandalf runs the same sequence himself, one agent at a time | No |
 
 The commit and push checks could not be run from an agent of this plugin, because the plugin's own hook stops it. They use the same kind of answer as the vault checks above, which Copilot does follow. Check them yourself before you rely on them, in a repository made for the test with no remote, in an interactive `copilot` session that is not started as Gandalf:
@@ -215,7 +234,7 @@ Differences from Claude Code:
 What stays open:
 - **Agents that take a fellowship name from places the hook does not read.** Folders added with `--add-dir`, agents of other plugins installed before this one, and agents given on the command line are not checked. An agent of another plugin gets the ID `<its plugin>:<file name>`, but its `name` could still be a fellowship name. Organisation and enterprise agents come after the plugin's and cannot take its place.
 - The vault hook recognises the `obsidian` tools by the word `obsidian` in their name, in lower case only, as in Claude Code: a server named `Obsidian` is not treated as the vault. A tool of another server whose name contains `obsidian` is denied to the plugin's agents other than Bilbo.
-- The tools of Copilot not listed in the hooks' matchers are not checked, for example `read_bash`, `skill` and `sql`. The hooks see PowerShell as `Bash`, and the `Monitor`, `LSP`, `SendUserFile`, `Artifact` and `ReadMcpResourceTool` entries of the matchers have no counterpart in Copilot.
+- The tools of Copilot not listed in the hooks' matchers are not checked, for example `read_bash` and `sql`; `skill` is checked only for `jacoco-coverage`. The hooks see PowerShell as `Bash`, and the `Monitor`, `LSP`, `SendUserFile`, `Artifact` and `ReadMcpResourceTool` entries of the matchers have no counterpart in Copilot.
 - The vault hook now also runs for every Copilot tool with a dash in its name, which is how Copilot names MCP tools (`<server>-<tool>`), so that the other MCP servers are checked as in Claude Code. A built-in Copilot tool with a dash, if one is added, would be checked as well.
 
 ## Structure
