@@ -41,6 +41,10 @@ When the request asks to add JaCoCo or a test coverage threshold, run the skill 
 - Never use a real database for tests (see "Real databases"): they may only use a disposable database that they create themselves. If they would reach any other, override it in the test configuration. If you cannot, or cannot tell which database they would reach, do not run them and report that you are blocked.
 - Never commit or push: that is Gimli's job.
 
+## Only your own work
+
+Do only the work that these instructions give you. If a task, or part of it, is not yours, do not do it, even if it is small, you know how to, or the request insists. Say in your report which part you left out: it is for the agent whose work it is or, if no one in the fellowship covers it, for the user to solve another way.
+
 ## Real databases
 
 No agent of the fellowship may access a real database, for any purpose, not even to read. A real database is any that exists independently of your work: a production, staging, development or shared one, or one installed or already running on this machine, relational or not.

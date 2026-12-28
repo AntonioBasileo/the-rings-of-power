@@ -96,7 +96,7 @@ const input = typeof args === 'string' ? { request: args } : (args ?? {})
 if (!input.request) throw new Error('Missing "request" in args')
 
 // The developers of this quest, in the order they work.
-const developers = [...new Set([input.developers ?? 'aragorn'].flat())]
+const developers = [...new Set([input.developers ?? []].flat())]
 if (!developers.length || !developers.every(isDeveloper)) {
   throw new Error(`"developers" in args must list some of: ${Object.keys(DEVELOPERS).join(', ')}`)
 }
@@ -457,7 +457,7 @@ const onlyBy = (reader) => workEntries().every((entry) => entry.agent === reader
 
 // What the developers did, in every round, as quoted text. Their names are written only
 // when the reader cannot tell who did what.
-function workSoFar(reader = 'aragorn') {
+function workSoFar(reader) {
   const work = workEntries()
   const named = !onlyBy(reader)
   const label = (entry) => (named ? `${DEVELOPERS[entry.agent]}, ${roundOf(entry)}` : capitalize(roundOf(entry)))

@@ -34,10 +34,10 @@ Inside a session the same commands are `/plugin marketplace add ...` and `/plugi
 
 | Agent | Role |
 | --- | --- |
-| `gandalf` | Leader: receives every request and delegates it, never carrying it out himself |
-| `aragorn` | Senior Java and Spring/Spring Boot backend developer |
+| `gandalf` | Leader: receives every request and delegates it, never carrying it out himself. When no agent is made for a task, he gives it to no one and tells you to solve it another way |
+| `aragorn` | Senior Java and Spring/Spring Boot backend developer. |
 | `celeborn` | Senior Python backend developer: Django, FastAPI and the Python ecosystem |
-| `galadriel` | Senior front-end developer: the latest Angular release for new projects, the project's own version in existing ones, which she upgrades only when you ask |
+| `galadriel` | Senior Angular front-end developer, and no other front-end technology: the latest Angular release for new projects, the project's own version in existing ones, which she upgrades only when you ask |
 | `boromir` | Writes the tests (unit and integration ones for Java and Python back ends, with an in-memory H2 or SQLite database if needed, never a real database; component and service tests for Angular) and checks that the project builds. Adds nothing to the build without Legolas's approval |
 | `legolas` | Reviews security and library vulnerabilities before a commit or push, without editing files |
 | `gimli` | Describes the changes, then commits and pushes them, always asking first. His commit messages never carry a `Co-Authored-By` trailer or other AI attribution, unless you ask for one |
@@ -50,6 +50,8 @@ Inside a session the same commands are `/plugin marketplace add ...` and `/plugi
 ```bash
 claude plugin install the-fellowship-of-the-ring@the-rings-of-power
 ```
+
+Each agent does only the work in its row. There is no catch-all developer: code outside Java and Spring, Python back ends and Angular front ends is not handled by the fellowship. The README, the other documentation and the CI pipelines of a project are changed only by the developer of its stack. This is an instruction to the agents, not something a hook enforces.
 
 Installing the plugin is not enough to send every request through Gandalf: he must be the session's agent. For a single session:
 
@@ -151,11 +153,11 @@ request -> gandalf -> bilbo (context) -> quest: developers -> boromir -> legolas
                                                 ^              |          |
                                                 +---- fix -----+----------+   (at most 3 rounds)
 
-developers: aragorn (Java), celeborn (Python), galadriel (front end)
+developers: aragorn (Java), celeborn (Python), galadriel (Angular)
 ```
 
 - The `quest` workflow (`workflows/quest.js`) runs the development loop. It needs [dynamic workflows](https://code.claude.com/docs/en/workflows.md), which are off by default on the Pro plan: turn them on in `/config`. Without them, Gandalf runs the same sequence one agent at a time.
-- Gandalf picks the developers from the stack the request touches and passes them to the quest (`developers`; without it, only Aragorn works). A change to several parts, such as an API and its Angular screen, takes more than one: they work one after the other on the same files, back end first, and every defect or finding goes back to all of them, each fixing its own code.
+- Gandalf picks the developers from the stack the request touches and passes them to the quest (`developers`, which is required: there is no default developer). A change to several parts, such as an API and its Angular screen, takes more than one: they work one after the other on the same files, back end first, and every defect or finding goes back to all of them, each fixing its own code.
 - If the developers find nothing to change, the quest ends there. Boromir and Legolas check anyway if the developers list changed files, or if the quest continues an earlier one on the same request, unless that one ended `approved` or `no_changes` with nothing left open: it can then end `approved`.
 - The developers and Boromir add or update a dependency or a plugin only after Legolas approved it, before anything is installed. They cannot start him: they report what they need, and the quest (or Gandalf) asks Legolas and gives the agent the verdict, at most twice per agent and round. Each new or updated dependency therefore costs at least two more agent runs. Legolas judges it from what is published about it, not from its code, and reviews the changes again before the commit. The approval itself is an instruction to the agents; a hook backs part of it, see below.
 - A hook (`scripts/guard-deps.sh`) checks the commands and file changes of the agents of the plugin, not those of the main session or of other agents. It needs `jq` and `git`.

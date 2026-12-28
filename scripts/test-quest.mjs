@@ -38,16 +38,24 @@ async function quest(args, replies = {}) {
 }
 
 const request = 'add the orders screen'
+const java = { request, developers: 'aragorn' }
 const both = { request, developers: ['celeborn', 'galadriel'] }
 
-test('without developers only Aragorn works, and is told of no one else', async () => {
+test('Aragorn works when he is named, and is told of no one else', async () => {
+  const { result, order, tasks } = await quest(java)
+  assert.equal(result.status, 'approved')
+  assert.deepEqual(order, ['aragorn', 'boromir', 'legolas'])
+  assert.doesNotMatch(tasks('aragorn')[0], /developers of this request/)
+  assert.match(tasks('boromir')[0], /^Aragorn finished this change:\nAragorn:\n> work of aragorn/m)
+  assert.equal(result.development.summary, 'work of aragorn')
+})
+
+test('there is no default developer', async () => {
   for (const args of [request, { request }, { request, developers: null }]) {
-    const { result, order, tasks } = await quest(args)
-    assert.equal(result.status, 'approved')
-    assert.deepEqual(order, ['aragorn', 'boromir', 'legolas'])
-    assert.doesNotMatch(tasks('aragorn')[0], /developers of this request/)
-    assert.match(tasks('boromir')[0], /^Aragorn finished this change:/m)
-    assert.equal(result.development.summary, 'work of aragorn')
+    let started = 0
+    const agent = async () => { started++ }
+    await assert.rejects(script(args, agent, () => {}, () => {}), /"developers" in args/, JSON.stringify(args))
+    assert.equal(started, 0)
   }
 })
 
@@ -159,8 +167,8 @@ test('a later quest keeps the work and the open problems of the developers', asy
   assert.match(next.tasks('celeborn')[0], /Problems still open[\s\S]*wrong total/)
   assert.match(next.tasks('galadriel')[0], /Celeborn, quest 1, round 1: work of celeborn/)
 
-  // Without "developers" Aragorn is told whose work it is, not that it is his.
-  const aragorn = await quest({ request, knowledge: first.result })
+  // A developer new to the request is told whose work it is, not that it is his.
+  const aragorn = await quest({ ...java, knowledge: first.result })
   assert.deepEqual(aragorn.result.knowledgeWarnings, [])
   assert.match(aragorn.tasks('aragorn')[0], /The work of the developers so far/)
   assert.doesNotMatch(aragorn.tasks('aragorn')[0], /Your previous work/)
@@ -186,13 +194,13 @@ test('a developer is told of the earlier ones who are not in the quest', async (
   assert.match(front.tasks('galadriel')[0], /Problems still open[\s\S]*wrong total/)
   assert.doesNotMatch(front.tasks('galadriel')[0], /developers of this request work in this order/)
 
-  const aragorn = await quest({ request, knowledge: first.result })
+  const aragorn = await quest({ ...java, knowledge: first.result })
   assert.match(aragorn.tasks('aragorn')[0], /Celeborn and Galadriel worked on this request earlier and are not in this quest\./)
 
   // No note when everyone who worked is in the quest, or has not worked yet.
   const same = await quest({ ...both, knowledge: first.result })
   for (const name of both.developers) assert.doesNotMatch(same.tasks(name)[0], note)
-  const alone = await quest({ request }, { boromir: [defects('x'), tested()] })
+  const alone = await quest(java, { boromir: [defects('x'), tested()] })
   for (const task of alone.tasks('aragorn')) assert.doesNotMatch(task, note)
 })
 
@@ -218,13 +226,13 @@ test('a developer waits for Legolas and is told his verdict before anyone tests'
 
 test('additions in a report that says it is finished still need the approval', async () => {
   for (const status of ['done', 'no_changes']) {
-    const { order } = await quest({ request }, { aragorn: [asking('x', { status }), developed('x')] })
+    const { order } = await quest(java, { aragorn: [asking('x', { status }), developed('x')] })
     assert.deepEqual(order.slice(0, 3), ['aragorn', 'legolas', 'aragorn'], status)
   }
 })
 
 test('a rejection reaches the developer with the reasons', async () => {
-  const { result, tasks } = await quest({ request }, {
+  const { result, tasks } = await quest(java, {
     aragorn: [asking('x'), developed('without it')],
     legolas: [rejected, reviewed()],
   })
@@ -254,7 +262,7 @@ test('the limit of requests counts again for each developer and round', async ()
 
 test('the quest ends if Legolas does not finish an approval', async () => {
   for (const reply of [null, { status: 'approved' }]) {
-    const { result, order } = await quest({ request }, { aragorn: [asking('x')], legolas: [reply] })
+    const { result, order } = await quest(java, { aragorn: [asking('x')], legolas: [reply] })
     assert.equal(result.status, 'failed')
     assert.equal(result.failedAgent, 'legolas')
     assert.deepEqual(order, ['aragorn', 'legolas'])
@@ -262,7 +270,7 @@ test('the quest ends if Legolas does not finish an approval', async () => {
 })
 
 test('files listed before the approval are checked even if the last report lists none', async () => {
-  const { order } = await quest({ request }, {
+  const { order } = await quest(java, {
     aragorn: [asking('x', { filesChanged: ['pom.xml'] }), developed('x', { status: 'no_changes', filesChanged: [] })],
   })
   assert.ok(order.includes('boromir'))
@@ -284,10 +292,10 @@ test('a report without the new fields is used, unless it says that nothing chang
     const { additions, buildChanges, ...rest } = report
     return rest
   }
-  const done = await quest({ request }, { aragorn: [without(developed('x'))] })
+  const done = await quest(java, { aragorn: [without(developed('x'))] })
   assert.equal(done.result.status, 'approved')
   assert.deepEqual(done.result.developerBuildChanges, [])
-  const nothing = await quest({ request }, { aragorn: [without(developed('x', { status: 'no_changes', filesChanged: [] }))] })
+  const nothing = await quest(java, { aragorn: [without(developed('x', { status: 'no_changes', filesChanged: [] }))] })
   assert.equal(nothing.result.status, 'failed')
   assert.equal(nothing.result.failedAgent, 'aragorn')
 })
@@ -295,7 +303,7 @@ test('a report without the new fields is used, unless it says that nothing chang
 test('a malformed report of a developer keeps what it says it changed in the build', async () => {
   const report = developed('n', { status: 'no_changes', buildChanges: ['lib 2.0'] })
   delete report.additions
-  const { result } = await quest({ request }, { aragorn: [report] })
+  const { result } = await quest(java, { aragorn: [report] })
   assert.equal(result.status, 'failed')
   assert.deepEqual(result.developerBuildChanges, ['lib 2.0'])
   assert.deepEqual(result.filesChanged, ['n.txt'])

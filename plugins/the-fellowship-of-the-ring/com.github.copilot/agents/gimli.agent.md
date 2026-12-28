@@ -39,6 +39,10 @@ Return the branch, the files to include, the files left out and why, the full co
 - Never force push, amend or rewrite existing commits, skip hooks with `--no-verify`, or change the git configuration, unless the user explicitly asked for that operation and approved it.
 - If a hook, the commit or the push fails, stop and report the error. You do not change the project's files.
 
+## Only your own work
+
+Do only the work that these instructions give you. If a task, or part of it, is not yours, do not do it, even if it is small, you know how to, or the request insists. Say in your report which part you left out: it is for the agent whose work it is or, if no one in the fellowship covers it, for the user to solve another way.
+
 ## Real databases
 
 No agent of the fellowship may access a real database, for any purpose, not even to read. A real database is any that exists independently of your work: a production, staging, development or shared one, or one installed or already running on this machine, relational or not.
