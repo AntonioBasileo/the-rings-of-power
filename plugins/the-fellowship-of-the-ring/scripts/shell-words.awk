@@ -4,6 +4,8 @@
 #   C  word of a command, without its quotes
 #   X  word of a command over 4096 characters or on several lines, left out
 #   R  target of a redirection
+#   I  file read by a redirection, instead of R, only with -v marks_input=1, which also
+#      leaves out the number of a redirected descriptor (2>&1)
 #   E  end of a simple command (no word)
 #   L  word found in text the shell does not run: quoted text, comments, heredocs
 #   (  start of a subshell, a command substitution or a script given to a shell
@@ -166,9 +168,10 @@ function tokenize(text,    chars, n, i, j, c, word, have, quoted, redirect, shel
       if (want) {
         delimiters[++documents] = word; dashed[documents] = dash
         literal[documents] = quoted; want = 0
-      } else {
+      } else if (!(marks_input && !quoted && (c == "<" || c == ">") && word ~ /^[0-9]+$/)) {
+        # With marks_input, the descriptor of a redirection is not a word.
         if (is_shell(word)) { shell = (word == "eval") ? "eval" : "shell"; line_shell = 1 }
-        emit(redirect ? "R" : "C", word)
+        emit(redirect ? (redirect == 2 && marks_input ? "I" : "R") : "C", word)
         if (quoted && word ~ /[ \t\n;|&()<>="'`]/) {
           nested[++pending] = word
           kind[pending] = shell ? shell : (single ? "text" : "expanded")
@@ -186,7 +189,7 @@ function tokenize(text,    chars, n, i, j, c, word, have, quoted, redirect, shel
         if (dash) i++
         continue
       }
-      redirect = 1; i++
+      redirect = (c == "<" && chars[i + 1] != ">") ? 2 : 1; i++
       if (chars[i] == "&" || chars[i] == ">" || chars[i] == "|") i++
       continue
     }

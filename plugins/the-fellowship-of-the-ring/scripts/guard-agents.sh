@@ -34,12 +34,12 @@ esac
 
 # Compared inside jq: the shell would drop a trailing newline or a NUL from the name.
 fellow=$(jq -r --arg p "$plugin" '(.tool_input.agent_type // "") as $a
-  | if ([$p + ":aragorn", $p + ":boromir", $p + ":legolas", $p + ":gimli", $p + ":bilbo"] | index([$a])) != null
+  | if ([$p + ":aragorn", $p + ":celeborn", $p + ":galadriel", $p + ":boromir", $p + ":legolas", $p + ":gimli", $p + ":bilbo"] | index([$a])) != null
     then "yes" else "no" end' <<<"$input" 2>/dev/null) || deny_unreadable
 [[ $fellow == yes ]] && exit 0
 requested=$(jq -r '.tool_input.agent_type // "" | tostring' <<<"$input" 2>/dev/null) || deny_unreadable
 
-jq -n --arg reason "Gandalf delegates only to the fellowship: the-fellowship-of-the-ring:aragorn, boromir, legolas, gimli or bilbo. \"$requested\" is not one of them." '{
+jq -n --arg reason "Gandalf delegates only to the fellowship: the-fellowship-of-the-ring:aragorn, celeborn, galadriel, boromir, legolas, gimli or bilbo. \"$requested\" is not one of them." '{
   hookSpecificOutput: {
     hookEventName: "PreToolUse",
     permissionDecision: "deny",

@@ -1,11 +1,13 @@
 export const meta = {
   name: 'quest',
-  description: 'Develop a change, test it and review its security, looping back to the developer until it passes',
+  description: 'Develop a change, test it and review its security, looping back to the developers until it passes',
   phases: [{ title: 'Develop' }, { title: 'Test' }, { title: 'Secure' }],
 }
 
 const MAX_ROUNDS = 3
 const PLUGIN = 'the-fellowship-of-the-ring'
+const DEVELOPERS = { aragorn: 'Aragorn', celeborn: 'Celeborn', galadriel: 'Galadriel' }
+const isDeveloper = (agentName) => Object.hasOwn(DEVELOPERS, agentName)
 
 const strings = { type: 'array', items: { type: 'string' } }
 
@@ -27,16 +29,24 @@ const OUTDATED = {
 
 const DEVELOPMENT = {
   type: 'object',
-  required: ['status', 'filesChanged', 'summary', 'openQuestions', 'knowledgeForBilbo', 'outdatedKnowledge'],
+  required: ['status', 'filesChanged', 'summary', 'openQuestions', 'additions', 'buildChanges', 'knowledgeForBilbo', 'outdatedKnowledge'],
   properties: {
     status: {
       type: 'string',
-      enum: ['done', 'no_changes', 'blocked'],
-      description: 'no_changes: the request needs no change. blocked: only the user can unblock the work',
+      enum: ['done', 'no_changes', 'needs_approval', 'blocked'],
+      description: 'no_changes: the request needs no change. needs_approval: Legolas must approve the additions first. blocked: only the user can unblock the work',
     },
     filesChanged: strings,
     summary: { type: 'string' },
     openQuestions: strings,
+    additions: {
+      ...strings,
+      description: 'Dependencies and plugins to add or update that you have not installed and need Legolas to approve: coordinates, version, scope, and why. Empty if none',
+    },
+    buildChanges: {
+      ...strings,
+      description: 'Every dependency or plugin that you added or updated, with its version. Empty if none',
+    },
     knowledgeForBilbo: KNOWLEDGE,
     outdatedKnowledge: OUTDATED,
   },
@@ -54,7 +64,7 @@ const TESTING = {
     filesChanged: { ...strings, description: 'The test and build files you added or changed' },
     summary: { type: 'string' },
     commandsRun: { ...strings, description: 'Each command with its real outcome' },
-    defects: { ...strings, description: 'Only what Aragorn must fix. Empty if the status is passed' },
+    defects: { ...strings, description: 'Only what the developers must fix. Empty if the status is passed' },
     additions: {
       ...strings,
       description: 'Dependencies and plugins that you have not added and need Legolas to approve: coordinates, version, scope or phase, and why. Empty if none',
@@ -85,6 +95,12 @@ const SECURITY = {
 const input = typeof args === 'string' ? { request: args } : (args ?? {})
 if (!input.request) throw new Error('Missing "request" in args')
 
+// The developers of this quest, in the order they work.
+const developers = [...new Set([input.developers ?? 'aragorn'].flat())]
+if (!developers.length || !developers.every(isDeveloper)) {
+  throw new Error(`"developers" in args must list some of: ${Object.keys(DEVELOPERS).join(', ')}`)
+}
+
 const report = { status: 'failed', rounds: 0, development: null, testing: null, security: null }
 
 // The reports above only keep the last round. What must survive the others is here.
@@ -96,7 +112,9 @@ const report = { status: 'failed', rounds: 0, development: null, testing: null, 
 // Those of Legolas also have otherFindings.
 const history = []
 const filesChanged = []
-// What Boromir reports having changed: only his changes to a build need an approval.
+// What the developers and Boromir report having changed: Legolas compares it with what he
+// approved.
+const developerBuildChanges = []
 const boromirFiles = []
 const boromirBuildChanges = []
 let quest = 1
@@ -199,8 +217,8 @@ function retire(entry, agentName, round) {
 function carryHistory(entries, lastQuest) {
   const positive = (value) => Number.isInteger(value) && value > 0
   for (const entry of entries) {
-    const known = ['aragorn', 'boromir', 'legolas'].includes(entry?.agent) && positive(entry.round)
-    if (!known || (entry.agent === 'aragorn' && entry.open)) {
+    const known = (isDeveloper(entry?.agent) || ['boromir', 'legolas'].includes(entry?.agent)) && positive(entry.round)
+    if (!known || (isDeveloper(entry.agent) && entry.open)) {
       warn(`Earlier quest: unusable history entry ${JSON.stringify(entry)}`)
       unfinished = true
       continue
@@ -209,13 +227,14 @@ function carryHistory(entries, lastQuest) {
     const { round, agent: author } = entry
     const carried = { quest: positive(entry.quest) ? entry.quest : lastQuest, round, agent: author, summary: String(entry.summary ?? '') }
     // Without a clear "open: false" the problems may be still there.
-    if (author !== 'aragorn' && (entry.problems || entry.open)) {
+    if (!isDeveloper(author) && (entry.problems || entry.open)) {
       Object.assign(carried, { problems: texts(entry.problems), open: entry.open !== false })
       if (!entry.problems) warn(`Earlier quest: history entry open but without problems ${JSON.stringify(entry)}`)
     }
     if (author === 'legolas') {
       carried.otherFindings = texts(entry.otherFindings)
       if (entry.approvedAdditions) carried.approvedAdditions = texts(entry.approvedAdditions)
+      if (isDeveloper(entry.approvedFor)) carried.approvedFor = entry.approvedFor
     }
     history.push(carried)
   }
@@ -247,6 +266,7 @@ function carryOver(value) {
   addFiles(asList(earlier.filesChanged).filter(isText))
   addNew(boromirFiles, asList(earlier.boromirFiles).filter(isText))
   addNew(boromirBuildChanges, asList(earlier.boromirBuildChanges).filter(isText))
+  addNew(developerBuildChanges, asList(earlier.developerBuildChanges).filter(isText))
   const endedWell = Array.isArray(earlier.history) && ['approved', 'no_changes'].includes(earlier.status)
   if (!endedWell || history.some((entry) => entry.open)) unfinished = true
   const missing = ['history', 'filesChanged'].filter((field) => !Array.isArray(earlier[field]))
@@ -296,6 +316,7 @@ const finish = (status, extra = {}) => ({
   filesChanged,
   boromirFiles,
   boromirBuildChanges,
+  developerBuildChanges,
   // Non-blocking findings that the last review does not repeat: they may be resolved.
   // Those of an earlier quest have its number.
   earlierFindings: otherFindingsSoFar()
@@ -335,6 +356,8 @@ const KNOWLEDGE_FIELDS = ['knowledgeForBilbo', 'outdatedKnowledge']
 // A report that lists something to fix is not a pass, whatever its status says.
 // The first that applies wins.
 const CONTRADICTIONS = {
+  done: [{ field: 'additions', status: 'needs_approval' }],
+  no_changes: [{ field: 'additions', status: 'needs_approval' }],
   passed: [
     { field: 'defects', status: 'defects_found' },
     { field: 'additions', status: 'needs_approval' },
@@ -362,7 +385,7 @@ function checkReport(result, schema) {
   const incomplete = wrong.some((field) => field !== 'filesChanged' || clean.status === 'no_changes')
   const valid = !wrong.includes('status') && !(incomplete && PASSING.includes(clean.status))
   if (wrong.length && valid) log(`Report with missing or wrong fields, used anyway: ${wrong.join(', ')}`)
-  const contradiction = CONTRADICTIONS[clean.status]?.find(({ field }) => clean[field].length)
+  const contradiction = CONTRADICTIONS[clean.status]?.find(({ field }) => clean[field]?.length)
   if (valid && contradiction) {
     log(`Report "${clean.status}" with ${contradiction.field}: taken as "${contradiction.status}"`)
     clean.status = contradiction.status
@@ -377,7 +400,10 @@ function keepMalformed(agentName, round, result, { clean, wrong }) {
   const { filesChanged: files = [], otherFindings } = clean
   const summary = clean.summary || (isText(result) ? result : '')
   if (agentName === 'boromir') addBoromirChanges(clean)
-  else addFiles(files)
+  else {
+    addFiles(files)
+    if (isDeveloper(agentName)) addNew(developerBuildChanges, clean.buildChanges ?? [])
+  }
   const field = { boromir: 'defects', legolas: 'blockingFindings' }[agentName]
   const problems = field && (clean[field].length || (wrong.includes(field) && summary)) ? { problems: clean[field], open: true } : {}
   if (summary || problems.open || otherFindings?.length) {
@@ -425,12 +451,19 @@ function summaryOf({ quest: number, summary, problems }) {
 
 const capitalize = (text) => text[0].toUpperCase() + text.slice(1)
 
-// What Aragorn did, in every round, as quoted text.
-function workSoFar() {
-  const work = history.filter((entry) => entry.agent === 'aragorn')
+const workEntries = () => history.filter((entry) => isDeveloper(entry.agent))
+const namesOf = (agents) => agents.map((agentName) => DEVELOPERS[agentName]).join(' and ')
+const onlyBy = (reader) => workEntries().every((entry) => entry.agent === reader)
+
+// What the developers did, in every round, as quoted text. Their names are written only
+// when the reader cannot tell who did what.
+function workSoFar(reader = 'aragorn') {
+  const work = workEntries()
+  const named = !onlyBy(reader)
+  const label = (entry) => (named ? `${DEVELOPERS[entry.agent]}, ${roundOf(entry)}` : capitalize(roundOf(entry)))
   return work.length === 1 && quest === 1
-    ? `> ${quote(work[0].summary)}`
-    : work.map((entry) => `${capitalize(roundOf(entry))}: ${quote(summaryOf(entry))}`).join('\n')
+    ? `${named ? `${DEVELOPERS[work[0].agent]}:\n` : ''}> ${quote(work[0].summary)}`
+    : work.map((entry) => `${label(entry)}: ${quote(summaryOf(entry))}`).join('\n')
 }
 
 // The problems in these entries of the history, without those in the list "except". One
@@ -463,10 +496,19 @@ function describeOtherFindings(heading) {
   return lines.length ? [`${heading}\n${lines.join('\n')}`] : []
 }
 
-// Aragorn's task. To fix now: the problems of the last report or, in the first round,
-// those that earlier quests left open. The others were already given to him.
-function developmentTask(round) {
-  if (!history.length) return 'Carry out the request.'
+// A developer's task. To fix now: the problems of the last report or, in the first round,
+// those that earlier quests left open. The others were already given to them.
+function developmentTask(agentName, round) {
+  // Developers of an earlier quest who are not in this one: their problems can still be open.
+  const absent = [...new Set(workEntries().map((entry) => entry.agent))].filter((other) => !developers.includes(other))
+  const shared = []
+  if (developers.length > 1) {
+    shared.push(`The developers of this request work in this order in each round: ${namesOf(developers)}. You are ${DEVELOPERS[agentName]}. Do only the part that is yours, and of any problems below fix only those in your code. Say in your summary what the others need from you, such as an API contract. If nothing is yours to do, answer "no_changes".`)
+  }
+  if (absent.length) {
+    shared.push(`${namesOf(absent)} worked on this request earlier and ${absent.length > 1 ? 'are' : 'is'} not in this quest. Of any problems below fix only those in your code, and say in your summary which ones are left and for whom.`)
+  }
+  if (!history.length) return ['Carry out the request.', ...shared].join('\n\n')
   const all = sentBack()
   const toFix = round === 1 ? all.filter((entry) => entry.open) : all.slice(-1)
   const problems = describeProblems(toFix, { showOpen: false })
@@ -474,13 +516,16 @@ function developmentTask(round) {
     all.filter((entry) => !toFix.includes(entry)),
     { except: toFix.flatMap((entry) => entry.problems) },
   )
-  const work = workSoFar()
+  const work = workSoFar(agentName)
+  const whose = onlyBy(agentName) ? 'Your previous work' : 'The work of the developers so far'
   return [
     ...(round === 1 ? ['Carry out the request.'] : []),
+    ...shared,
+    ...verdictsFor(agentName),
     ...(work
       ? [quest === 1
-          ? `Your previous work on this request is in the working tree:\n${work}`
-          : `Your previous work on this request. That of earlier quests may have been committed or changed since, so check the code:\n${work}`]
+          ? `${whose} on this request is in the working tree:\n${work}`
+          : `${whose} on this request. That of earlier quests may have been committed or changed since, so check the code:\n${work}`]
       : []),
     ...(problems && round === 1
       ? [`Problems still open when the earlier quests ended. Unless the user request says otherwise, check each one and fix it if it is still there:\n${problems}`]
@@ -497,7 +542,7 @@ function developmentTask(round) {
 function problemsToRecheck() {
   const problems = describeProblems(sentBack())
   return problems
-    ? [`Problems found in earlier rounds, which Aragorn was asked to fix. Within your role, check that they are fixed and have not come back, and report only those that are still there. If you cannot check one that you found yourself, report it again and say so.\n\n${problems}`]
+    ? [`Problems found in earlier rounds, which ${namesOf(developers)} ${developers.length > 1 ? 'were' : 'was'} asked to fix. Within your role, check that they are fixed and have not come back, and report only those that are still there. If you cannot check one that you found yourself, report it again and say so.\n\n${problems}`]
     : []
 }
 
@@ -512,45 +557,103 @@ function recordCheck(round, agentName, finished, entry) {
 const LOCAL_COMMITS =
   'the commits that are not on the remote yet (`git log HEAD --not --remotes`, which also works on a branch without upstream). If the repository has no remote, take the commits that belong to this request, and say in the summary which ones you looked at'
 
-// Boromir adds nothing to a build file before Legolas approves it. The verdicts hold for
-// the whole quest. The lines without "> " are written by this workflow.
-const MAX_APPROVAL_REQUESTS = 2 // per round
+// The developers and Boromir add or update no dependency before Legolas approves it. The
+// verdicts hold for the whole quest, each for the agent that asked. The lines without "> "
+// are written by this workflow.
+const MAX_APPROVAL_REQUESTS = 2 // per agent and round
 const verdicts = []
+const verdictsFor = (agentName) => verdicts.filter((verdict) => verdict.agent === agentName).map((verdict) => verdict.text)
 
 const listed = (items) => items.map((item) => `> ${quote(item)}`).join('\n')
 
-const approvalTask = (additions) =>
-  `Boromir wants to add these to the build for the tests. Nothing has been added yet. Approve or reject exactly this list: "approved" approves all of it, "changes_required" none of it. Check the transitive dependencies too, and reject the list if it needs a new repository or a change to the build wrapper.\n${listed(additions)}`
+const approvalTask = (agentName, additions) => {
+  const what = isDeveloper(agentName)
+    ? `${DEVELOPERS[agentName]} wants to add or update these dependencies or plugins for the change. None has been installed yet.`
+    : 'Boromir wants to add these to the build for the tests. Nothing has been added yet.'
+  return `${what} Approve or reject exactly this list: "approved" approves all of it, "changes_required" none of it. Check the transitive dependencies too, and reject the list if it needs a new repository or a change to the build wrapper.\n${listed(additions)}`
+}
 
 const verdictOf = (additions, { status, summary, blockingFindings }) =>
   status === 'approved'
     ? `Legolas approved these additions. You may add exactly these, nothing else:\n${listed(additions)}`
     : `Legolas did not approve these additions: do not add them as listed.\n${listed(additions)}\nHis reasons:\n${listed([summary, ...blockingFindings])}`
 
-// For the review of the changes: what Boromir changed and what was approved, also in
+// For the review of the changes: what the developers and Boromir changed and what was approved, also in
 // earlier quests.
 function additionsSoFar() {
   const list = (items) => (items.length ? `\n${listed(items)}` : ' none')
   return [
-    'Boromir, who writes the tests, may add or change a dependency or a plugin in a build file only with your approval. A change of his that you did not approve and that is still there is a blocking finding, and so is any change of his to a repository or to the build wrapper. What others added or changed, such as Aragorn or the user, needs no approval: review it as usual, as you do with a change that you cannot attribute to Boromir.',
-    `Additions you approved:${list(history.flatMap((entry) => entry.approvedAdditions ?? []))}`,
+    'The developers and Boromir, who writes the tests, may add or update a dependency or a plugin only with your approval. A change of theirs that you did not approve and that is still there is a blocking finding, and so is any change of theirs to a repository or to the build wrapper. Do not rely only on what they report: read the diff of the build and dependency files yourself. Every dependency or plugin added or updated there that is neither among the additions you approved nor clearly added by the user is a blocking finding too: say that no approval covers it. What the user clearly added or changed needs no approval: review it as usual.',
+    `Additions you approved:${list(history.flatMap((entry) => (entry.approvedAdditions ?? []).map((item) => `${DEVELOPERS[entry.approvedFor] ?? 'Boromir'}: ${item}`)))}`,
+    `What the developers report having added or updated:${list(developerBuildChanges)}`,
     `What Boromir reports having added or changed in build files:${list(boromirBuildChanges)}`,
     `Files that Boromir changed:${list(boromirFiles)}`,
   ].join('\n')
 }
 
+// The reports of the developers in a round, as one. "blocked" wins, then "done".
+function merge(reports) {
+  if (developers.length === 1) return reports[0].result
+  const all = (field) => reports.flatMap(({ result }) => result[field] ?? [])
+  return {
+    status: ['blocked', 'done'].find((status) => reports.some(({ result }) => result.status === status)) ?? 'no_changes',
+    filesChanged: [...new Set(all('filesChanged'))],
+    summary: reports.map(({ developer, result }) => `${DEVELOPERS[developer]}: ${result.summary}`).join('\n'),
+    openQuestions: all('openQuestions'),
+  }
+}
+
+// Legolas approves or rejects what an agent wants to add. False if he did not finish. It
+// is not a check of the code: it neither closes nor opens problems. The history keeps the
+// outcome, with the reasons of a rejection, for the result and the next quests.
+async function reviewAdditions(agentName, round, additions) {
+  const review = await delegate('legolas', round, 'Secure', SECURITY, approvalTask(agentName, additions))
+  if (!review) return false
+  const accepted = review.status === 'approved'
+  const whose = isDeveloper(agentName) ? ` for ${DEVELOPERS[agentName]}` : ''
+  history.push({
+    quest,
+    round,
+    agent: 'legolas',
+    summary: [`Additions${whose} ${accepted ? 'approved' : 'rejected'}: ${additions.join('; ')}.`, review.summary, ...review.blockingFindings].join(' '),
+    ...(accepted && { approvedAdditions: additions, ...(isDeveloper(agentName) && { approvedFor: agentName }) }),
+    otherFindings: review.otherFindings,
+  })
+  verdicts.push({ agent: agentName, text: verdictOf(additions, review) })
+  return true
+}
+
 for (let round = 1; round <= MAX_ROUNDS; round++) {
   report.rounds = round
 
-  const development = await delegate('aragorn', round, 'Develop', DEVELOPMENT, developmentTask(round))
-  if (!development) return finish('failed', { failedAgent: 'aragorn' })
-  report.development = development
-  history.push({ quest, round, agent: 'aragorn', summary: development.summary })
-  addFiles(development.filesChanged)
-  if (development.status === 'blocked') return finish('blocked')
+  const reports = []
+  // Also the files of a developer whose last report, after an approval, lists none.
+  let changed = false
+  for (const developer of developers) {
+    let result
+    for (let request = 0; ; request++) {
+      result = await delegate(developer, round, 'Develop', DEVELOPMENT, developmentTask(developer, round))
+      if (!result) return finish('failed', { failedAgent: developer })
+      history.push({ quest, round, agent: developer, summary: result.summary })
+      addFiles(result.filesChanged)
+      addNew(developerBuildChanges, result.buildChanges ?? [])
+      changed ||= result.filesChanged?.length > 0
+      if (result.status !== 'needs_approval' || !result.additions.length || request === MAX_APPROVAL_REQUESTS) break
+      if (!(await reviewAdditions(developer, round, result.additions))) return finish('failed', { failedAgent: 'legolas' })
+    }
+    const waiting = result.status === 'needs_approval'
+    if (waiting) {
+      const question = `${DEVELOPERS[developer]} still needs an approval of dependencies: ${result.additions.join('; ')}. How to proceed?`
+      result = { ...result, openQuestions: [...result.openQuestions, question] }
+    }
+    reports.push({ developer, result })
+    report.development = merge(reports)
+    if (waiting || result.status === 'blocked') return finish('blocked')
+  }
+  const development = report.development
   // "no_changes" closes the quest only if there is nothing to check: no changed files
   // and no unfinished work of an earlier quest.
-  const nothingToCheck = round === 1 && !unfinished && !development.filesChanged.length
+  const nothingToCheck = round === 1 && !unfinished && !changed
   if (development.status === 'no_changes' && nothingToCheck) return finish('no_changes')
 
   // Results of earlier rounds no longer describe the code.
@@ -564,9 +667,9 @@ for (let round = 1; round <= MAX_ROUNDS; round++) {
       'Test',
       TESTING,
       [
-        `Aragorn finished this change:\n${workSoFar()}\n\nWrite the tests it needs and check that the project builds.`,
+        `${namesOf(developers)} finished this change:\n${workSoFar()}\n\nWrite the tests it needs and check that the project builds.`,
         ...(quest > 1 ? [`Part of the change may already be committed: besides the uncommitted changes, look at ${LOCAL_COMMITS}.`] : []),
-        ...verdicts,
+        ...verdictsFor('boromir'),
         ...problemsToRecheck(),
       ].join('\n\n'),
     )
@@ -579,20 +682,7 @@ for (let round = 1; round <= MAX_ROUNDS; round++) {
   for (let request = 1; request <= MAX_APPROVAL_REQUESTS; request++) {
     const { status, additions } = testing
     if (status !== 'needs_approval' || !additions.length) break
-    const review = await delegate('legolas', round, 'Secure', SECURITY, approvalTask(additions))
-    if (!review) return finish('failed', { failedAgent: 'legolas' })
-    // Not a check of the code: it neither closes nor opens problems. The history keeps
-    // the outcome, with the reasons of a rejection, for the result and the next quests.
-    const accepted = review.status === 'approved'
-    history.push({
-      quest,
-      round,
-      agent: 'legolas',
-      summary: [`Additions ${accepted ? 'approved' : 'rejected'}: ${additions.join('; ')}.`, review.summary, ...review.blockingFindings].join(' '),
-      ...(accepted && { approvedAdditions: additions }),
-      otherFindings: review.otherFindings,
-    })
-    verdicts.push(verdictOf(additions, review))
+    if (!(await reviewAdditions('boromir', round, additions))) return finish('failed', { failedAgent: 'legolas' })
     testing = await test()
     if (!testing) return finish('failed', { failedAgent: 'boromir' })
   }
@@ -614,7 +704,7 @@ for (let round = 1; round <= MAX_ROUNDS; round++) {
     'Secure',
     SECURITY,
     [
-      `Review the security of the uncommitted changes before they are committed, and of ${LOCAL_COMMITS}. Aragorn's summary:\n${workSoFar()}`,
+      `Review the security of the uncommitted changes before they are committed, and of ${LOCAL_COMMITS}. Summary of the work of the developers:\n${workSoFar()}`,
       additionsSoFar(),
       ...problemsToRecheck(),
       ...describeOtherFindings('Non-blocking findings of the earlier reviews. Some may be resolved: report again only those that are still there.'),

@@ -36,7 +36,9 @@ Inside a session the same commands are `/plugin marketplace add ...` and `/plugi
 | --- | --- |
 | `gandalf` | Leader: receives every request and delegates it, never carrying it out himself |
 | `aragorn` | Senior Java and Spring/Spring Boot backend developer |
-| `boromir` | Writes the tests (unit and integration ones for Spring applications, with an in-memory H2 database if needed, never a real database) and checks that the project builds. Adds nothing to the build without Legolas's approval |
+| `celeborn` | Senior Python backend developer: Django, FastAPI and the Python ecosystem |
+| `galadriel` | Senior front-end developer: the latest Angular release for new projects, the project's own version in existing ones, which she upgrades only when you ask |
+| `boromir` | Writes the tests (unit and integration ones for Java and Python back ends, with an in-memory H2 or SQLite database if needed, never a real database; component and service tests for Angular) and checks that the project builds. Adds nothing to the build without Legolas's approval |
 | `legolas` | Reviews security and library vulnerabilities before a commit or push, without editing files |
 | `gimli` | Describes the changes, then commits and pushes them, always asking first. His commit messages never carry a `Co-Authored-By` trailer or other AI attribution, unless you ask for one |
 | `bilbo` | Keeper of the project's second brain (an Obsidian vault): the only one of the team who reads it. Never deletes notes, creates or changes them only with your approval, after a push you confirmed or when you ask |
@@ -130,7 +132,7 @@ It can also block harmless calls: `cd -` without an earlier `cd` in the same com
 
 Ask for JaCoCo coverage and say the percentage and what it measures (and, with several modules, whether it applies to each or to the whole project); if you do not, you are asked. In Maven the JaCoCo plugin checks one module at a time, so a minimum on the whole of a multi-module build needs a module used only for that, which Boromir adds after asking you. With a minimum on each module, a module without tests is not checked: Boromir names it in his report.
 
-The Maven steps were tried with JaCoCo 0.8.14 on JDK 25, on small projects: a single module with two execution files, then several modules with a minimum on each and on the total. Integration tests run with Failsafe and the Gradle steps were not tried. Aragorn is told to leave coverage settings to Boromir; no hook enforces it, nor that the percentage comes from you. The addition to the build needs Legolas's approval, like any other made by Boromir.
+The Maven steps were tried with JaCoCo 0.8.14 on JDK 25, on small projects: a single module with two execution files, then several modules with a minimum on each and on the total. Integration tests run with Failsafe and the Gradle steps were not tried. The developers are told to leave coverage settings to Boromir; no hook enforces it, nor that the percentage comes from you. The addition to the build needs Legolas's approval, like any other made by Boromir.
 
 `jacoco-coverage` is reserved to Boromir in two ways: `user-invocable: false` in its `SKILL.md`, so that you cannot run it by typing its name, and a hook (`scripts/guard-skills.sh`) that denies the skill tool to everyone else, the main session and the agents outside the plugin included. The hook matches the name with or without the plugin's prefix, so it also denies a skill of yours called `jacoco-coverage`. A call that mentions `jacoco-coverage` and does not name its skill the way Claude Code does, or names one longer than 200 bytes, is denied too, with the same message. Without `jq`, so is one whose skill name has escapes.
 
@@ -145,14 +147,37 @@ In Claude Code, `claude --agent the-fellowship-of-the-ring:boromir` counts as Bo
 #### How a change flows
 
 ```
-request -> gandalf -> bilbo (context) -> quest: aragorn -> boromir -> legolas -> gimli proposes -> you approve -> gimli commits and pushes -> bilbo proposes notes (only after a push) -> you approve -> bilbo writes them
-                                                ^            |          |
-                                                +--- fix ----+----------+   (at most 3 rounds)
+request -> gandalf -> bilbo (context) -> quest: developers -> boromir -> legolas -> gimli proposes -> you approve -> gimli commits and pushes -> bilbo proposes notes (only after a push) -> you approve -> bilbo writes them
+                                                ^              |          |
+                                                +---- fix -----+----------+   (at most 3 rounds)
+
+developers: aragorn (Java), celeborn (Python), galadriel (front end)
 ```
 
 - The `quest` workflow (`workflows/quest.js`) runs the development loop. It needs [dynamic workflows](https://code.claude.com/docs/en/workflows.md), which are off by default on the Pro plan: turn them on in `/config`. Without them, Gandalf runs the same sequence one agent at a time.
-- If Aragorn finds nothing to change, the quest ends there. Boromir and Legolas check anyway if he lists changed files, or if the quest continues an earlier one on the same request, unless that one ended `approved` or `no_changes` with nothing left open: it can then end `approved`.
-- Boromir adds or changes a dependency or a plugin in the build only after Legolas approved it. Boromir cannot start him: he reports what he needs, and the quest (or Gandalf) asks Legolas and gives Boromir the verdict, at most twice per round. This rule is an instruction to the agents: no hook enforces it.
+- Gandalf picks the developers from the stack the request touches and passes them to the quest (`developers`; without it, only Aragorn works). A change to several parts, such as an API and its Angular screen, takes more than one: they work one after the other on the same files, back end first, and every defect or finding goes back to all of them, each fixing its own code.
+- If the developers find nothing to change, the quest ends there. Boromir and Legolas check anyway if the developers list changed files, or if the quest continues an earlier one on the same request, unless that one ended `approved` or `no_changes` with nothing left open: it can then end `approved`.
+- The developers and Boromir add or update a dependency or a plugin only after Legolas approved it, before anything is installed. They cannot start him: they report what they need, and the quest (or Gandalf) asks Legolas and gives the agent the verdict, at most twice per agent and round. Each new or updated dependency therefore costs at least two more agent runs. Legolas judges it from what is published about it, not from its code, and reviews the changes again before the commit. The approval itself is an instruction to the agents; a hook backs part of it, see below.
+- A hook (`scripts/guard-deps.sh`) checks the commands and file changes of the agents of the plugin, not those of the main session or of other agents. It needs `jq` and `git`.
+  - **It asks you to confirm** when a developer or Boromir adds or updates a dependency with a package manager, or changes a build or dependency file (`pom.xml`, Gradle files, `package.json`, `requirements*.txt`, `pyproject.toml`, lock files, `.npmrc`, `.yarnrc.yml`, `bunfig.toml`, `.pnpmfile.cjs`, `pip.conf`, `uv.toml`, `poetry.toml`, `.m2/settings.xml`, `.mvn/settings.xml` and the Maven and Gradle wrapper properties), for any change to it. The message lists every addition it found, with credentials hidden as far as it recognises them. It cannot know what Legolas approved: **you are the check**, so confirm only what he approved. The other agents of the plugin are denied. Expect several prompts, and in a session that cannot ask, the call is denied.
+  - **It denies** installations without `--ignore-scripts` (npm, pnpm, Yarn, Bun, `ng`), `--only-binary :all:` (pip), `UV_NO_BUILD=1` (uv) or `POETRY_INSTALLER_ONLY_BINARY=:all:` (Poetry) when they add or update a package, or when dependency files have changes that are not on the remote. It also denies `ng update` without `NG_DISABLE_VERSION_CHECK=1`, and `ng new` without `--skip-install --skip-git`. Installing what a committed project declares is allowed.
+  - **It does not cover**, so none of this is guaranteed:
+    - what installs by itself: scripts and build tools (`make`, `npm run`, a `Dockerfile`), containers, other package managers or commands than those above;
+    - names built at run time (`NPM=npm; $NPM install x`, `$(printf npm) i x`), aliases and shell functions;
+    - options it does not expect can hide or invent a package name: it looks for the subcommand among known words, wherever it is, and behind `sudo`, `env`, `xargs`, `uv run`, `poetry run` and the like for the first known program. An option it does not know to take a value, whose value is one of those words, can hide the subcommand;
+    - other tools that install, such as `pdm`, `hatch`, `conda`, `deno` or `brew`;
+    - dependency files changed by code in another language, by editors or tools not listed above (such as `ed`, an `awk` program or `python -c`), by `git` commands that move whole commits (`pull`, `merge`, `checkout <branch>`), or by a patch with another layout;
+    - PowerShell syntax as a whole;
+    - Maven and Gradle download and run what the build files declare: only the change to those files is checked;
+    - registry settings in other files, such as a Maven `settings.xml` given with `-s`, `gradle.properties` or environment variables: their names are too common, or they are not files, to ask about each change;
+    - a command inside quotes given to a program other than a shell, `eval` with several words apart, or `watch` in one word. Text piped into a shell cannot be read: the user is asked whenever the command names a package manager, unless the shell is given other long options or the name is built by the pipe. A shell that reads a file through a redirection (`bash < cmds.sh`) always asks, but a file it is given as an argument (`bash cmds.sh`, `source cmds.sh`) is not read;
+    - in the message, credentials are hidden only in addresses, after options such as `--token`, `--password`, `--_auth` or `--otp`, and in assignments to names such as `NPM_TOKEN=`. In any other form they appear: do not write them in commands;
+    - a protection written in a command can still be overridden by the settings of the project (`.npmrc`, `pip.conf`, `uv.toml`, `poetry.toml`);
+    - `git status` is what tells whether the dependency files changed: files that git ignores are not seen. git reads only the repository of the folder the session works in, since its configuration can name programs to run: a folder of another repository, or of a submodule, counts as changed, and changes inside submodules are not seen. The configuration of the session's own repository is trusted.
+
+    For a guarantee, run the agents in a sandbox without network access to package registries.
+  - A command over 20,000 characters, or that takes too long to check, is denied: split it, and write files with the file tools. It can also ask or deny harmless calls, such as `pip install -e ./libs/common` of your own repository, taken as an addition.
+  - On GitHub Copilot CLI it is **not checked**. The hook also matches `bash`, `powershell`, `edit`, `create`, `str_replace_editor` and `apply_patch`, but whether Copilot gives hooks those names, how its matcher reads them, and whether its confirmation prompt appears are not known.
 - No agent of the plugin may access a real database, also read only: only a disposable one that a test or a run creates and destroys, such as in-memory H2 or Testcontainers. **This too is only an instruction.** No hook enforces it: a hook sees the command (`./mvnw verify`, `python script.py`), not the database it reaches at run time, and blocking clients such as `psql` by name would give a false sense of safety. For a guarantee, keep credentials of real databases and network access to them away from the machine or sandbox where the agents run, and deny the database tools of your MCP servers and IDE in your permissions.
 - Legolas reviews the uncommitted changes and the commits that are not on the remote yet. What the agents write is passed to the others marked as data, not instructions: only your request can accept a risk. This lowers the risk that a text steers an agent, it does not remove it.
 - The hooks (`hooks/hooks.json`) ask for confirmation whenever Gimli runs `git commit` or `git push`, block both for the other agents of the plugin, and keep the plugin's agents other than Bilbo out of the vault. They need `jq`: without it they cannot read the calls, so they block commits, pushes and Bilbo's writes instead of asking you, and of the vault checks above only the `obsidian` tools and the vault's exact path remain. Bilbo can still read. Without `jq`, writing a file of tens of MB also takes many seconds, in every session.
@@ -187,15 +212,16 @@ To start a session as Gandalf:
 copilot --agent the-fellowship-of-the-ring:gandalf
 ```
 
-The table below says what was checked with Copilot CLI 1.0.129. The checks used a local stand-in for the model, which made the calls listed, and no GitHub account. Real models and organisation policies were not tried.
+The table below says what was checked with Copilot CLI 1.0.129, when the plugin had six agents: `celeborn` and `galadriel` were not tried on Copilot. The checks used a local stand-in for the model, which made the calls listed, and no GitHub account. Real models and organisation policies were not tried.
 
 | Part | On Copilot CLI | Checked |
 | --- | --- | --- |
 | Installation from the marketplace | Works | Yes, from a local copy |
-| The six agents | Load from `com.github.copilot/agents/` as `the-fellowship-of-the-ring:<name>`, the name the hooks recognise | Yes |
+| The agents | Load from `com.github.copilot/agents/` as `the-fellowship-of-the-ring:<name>`, the name the hooks recognise | Yes, except `celeborn` and `galadriel` |
 | Gandalf's tools | `task`, `read_agent`, `write_agent`, `list_agents`, and `skill` and `sql`, which Copilot gives every agent. No shell, no files | Yes |
 | Bilbo's tools | The `obsidian` tools to read and write notes. Delete and move are not among them | Yes |
 | Aragorn's and Boromir's tools | Shell, files, search, web, to-do list. They cannot start other agents | Yes, apart from the web tools |
+| Celeborn's and Galadriel's tools | The same list as Aragorn | **No** |
 | Gimli's tools | Shell, read, search | Yes |
 | Legolas's tools | Shell, read, search, web | Yes, apart from the web tools |
 | Vault blocked for the other agents of the plugin, through the shell | The hook denies the call | Yes |
@@ -230,7 +256,7 @@ Differences from Claude Code:
   The frontmatter is taken to end at the second line that is exactly `---`, wherever the first is, so the body is not read but an odd start does not shorten what is read. A file that only mentions the plugin, such as an agent of yours whose `tools` lists the fellowship, or whose body names a fellowship agent, is not affected. A `description` that contains `name: the-fellowship-of-the-ring:...` is. The hook keeps denying the session after the file is removed, since Copilot has already loaded it: remove or rename the file, or disable the plugin for that project, then start a new session. It also denies the call when it cannot finish the check: it needs `perl` and `find` when one of these folders exists, and it stops after 7 seconds, before the 10-second limit past which Copilot would let the call through. Checked live with a look-alike Gandalf, Gimli and Bilbo in the project, in `.claude/agents/` and among the user's agents, with an escaped name, a NUL byte, 20,000 lines of frontmatter and 3,000 other agent files, and with the plugin's own agents. On ordinary folders it takes about 50 ms. The hook runs in Claude Code too, which refuses agent names with `:` (checked), because it cannot tell the two products apart from what it receives.
 - Copilot does not resume an agent that ran in the foreground. Gandalf starts Gimli and Bilbo in the background and brings them your decision with `write_agent`, in the same conversation, as Claude Code does with `SendMessage`. If that is not possible, he starts over with a new proposal and asks you again.
 - `ask_user` is not available in every mode. Without it Gandalf asks in his reply and waits for your answer.
-- With an explicit list of tools, Aragorn, Boromir, Gimli and Legolas do not get the tools of other MCP servers, which in Claude Code Aragorn and Boromir have.
+- With an explicit list of tools, the developers, Boromir, Gimli and Legolas do not get the tools of other MCP servers, which in Claude Code the developers and Boromir have.
 - Without a vault, Bilbo still starts but has no `obsidian` tools, and says the vault is not configured.
 
 What stays open:
